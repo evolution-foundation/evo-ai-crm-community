@@ -96,6 +96,7 @@ approval, and only admins can merge. `v*` tags cannot be moved or deleted.
 ```
 bundle exec rubocop
 RAILS_ENV=test bundle exec rails db:create db:schema:load && ci/rspec   # needs Postgres, Redis and ffmpeg
-docker build -f docker/Dockerfile --build-arg RAILS_ENV=production -t evo-crm-smoke:ci . && \
+docker build -f docker/Dockerfile --build-arg RAILS_ENV=production --build-arg BUNDLE_WITHOUT=development:test \
+  --build-arg RAILS_SERVE_STATIC_FILES=true -t evo-crm-smoke:ci . && \
   SMOKE_IMAGE=evo-crm-smoke:ci SMOKE_RAILS_ENV=production docker compose -f docker-compose.smoke-fresh.yml up
 ```
