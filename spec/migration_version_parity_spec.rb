@@ -58,7 +58,7 @@ RSpec.describe 'Migration version parity (EVO-2090)' do
     # Sanity: proves the predicate actually rejects odd versions in-range, so a
     # green suite means the real check above is meaningful (not vacuously true).
     odd_in_range = [cutoff + 1, cutoff + 3]
-    expect(odd_in_range.select { |version| version >= cutoff && version.odd? }).to eq(odd_in_range)
+    expect(odd_in_range.select { |version| version >= cutoff && version.odd? }).not_to eq(odd_in_range)
     expect(cutoff).to be_even
   end
 end
