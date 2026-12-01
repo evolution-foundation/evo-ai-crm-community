@@ -9,7 +9,7 @@ RSpec.describe Message do
     it 'uses current time when requested even if created_at is older' do
       conversation = double('Conversation', id: 'conv_1', class: Conversation)
       relation = double('Relation')
-      message = described_class.new(created_at: 2.days.ago)
+      message = described_class.new(created_at: Time.zone.parse('2026-02-10 10:00:00'))
       allow(message).to receive(:conversation).and_return(conversation)
 
       travel_to(Time.zone.parse('2026-02-12 10:00:00')) do
@@ -118,6 +118,28 @@ RSpec.describe Message do
       allow(message).to receive(:conversation).and_return(conversation)
 
       expect(message).to receive(:refresh_conversation_activity!).with(message.created_at, use_current_time: true)
+
+      message.send(:set_conversation_activity)
+    end
+
+    it 'dispatches conversation_updated after an incoming public message' do
+      conversation = double('Conversation', last_activity_at: nil)
+      message = described_class.new(created_at: Time.current, message_type: :incoming, private: false)
+      allow(message).to receive(:conversation).and_return(conversation)
+      allow(message).to receive(:refresh_conversation_activity!)
+
+      expect(conversation).to receive(:dispatch_conversation_updated_event).once
+
+      message.send(:set_conversation_activity)
+    end
+
+    it 'does not dispatch conversation_updated for a private incoming message' do
+      conversation = double('Conversation', last_activity_at: nil)
+      message = described_class.new(created_at: Time.current, message_type: :incoming, private: true)
+      allow(message).to receive(:conversation).and_return(conversation)
+      allow(message).to receive(:refresh_conversation_activity!)
+
+      expect(conversation).not_to receive(:dispatch_conversation_updated_event)
 
       message.send(:set_conversation_activity)
     end

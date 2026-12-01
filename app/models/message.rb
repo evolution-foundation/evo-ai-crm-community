@@ -514,6 +514,7 @@ class Message < ApplicationRecord
 
   def set_conversation_activity
     refresh_conversation_activity!(created_at, use_current_time: true)
+    conversation.dispatch_conversation_updated_event if incoming? && !private? && conversation
   end
 
   # Wisper event publishers
