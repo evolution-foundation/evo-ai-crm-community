@@ -123,25 +123,72 @@ RSpec.describe Message do
     end
 
     it 'dispatches conversation_updated after an incoming public message' do
-      conversation = double('Conversation', last_activity_at: nil)
+      conversation = double('Conversation', id: 'conversation-1', last_activity_at: nil)
       message = described_class.new(created_at: Time.current, message_type: :incoming, private: false)
       allow(message).to receive(:conversation).and_return(conversation)
       allow(message).to receive(:refresh_conversation_activity!)
+      dispatcher = double('Dispatcher')
+      allow(Rails.configuration).to receive(:dispatcher).and_return(dispatcher)
 
-      expect(conversation).to receive(:dispatch_conversation_updated_event).once
+      expect(dispatcher).to receive(:dispatch).with(
+        Events::Types::CONVERSATION_INCOMING_MESSAGE_RECEIVED,
+        anything,
+        hash_including(conversation: conversation, changed_attributes: nil)
+      ).once
 
       message.send(:set_conversation_activity)
     end
 
     it 'does not dispatch conversation_updated for a private incoming message' do
-      conversation = double('Conversation', last_activity_at: nil)
+      conversation = double('Conversation', id: 'conversation-1', last_activity_at: nil)
       message = described_class.new(created_at: Time.current, message_type: :incoming, private: true)
       allow(message).to receive(:conversation).and_return(conversation)
       allow(message).to receive(:refresh_conversation_activity!)
 
-      expect(conversation).not_to receive(:dispatch_conversation_updated_event)
+      expect(Rails.configuration.dispatcher).not_to receive(:dispatch)
 
       message.send(:set_conversation_activity)
+    end
+
+    it 'does not dispatch when reopening already emitted the conversation update' do
+      conversation = double('Conversation', id: 'conversation-1', last_activity_at: nil)
+      message = described_class.new(created_at: Time.current, message_type: :incoming, private: false)
+      allow(message).to receive(:conversation).and_return(conversation)
+      allow(message).to receive(:refresh_conversation_activity!)
+
+      expect(Rails.configuration.dispatcher).not_to receive(:dispatch)
+
+      message.send(:set_conversation_activity, dispatch_conversation_updated: false)
+    end
+
+    it 'logs dispatcher errors without raising from the callback' do
+      conversation = double('Conversation', id: 'conversation-1', last_activity_at: nil)
+      message = described_class.new(created_at: Time.current, message_type: :incoming, private: false)
+      allow(message).to receive(:conversation).and_return(conversation)
+      allow(message).to receive(:refresh_conversation_activity!)
+      dispatcher = double('Dispatcher')
+      allow(Rails.configuration).to receive(:dispatcher).and_return(dispatcher)
+      allow(dispatcher).to receive(:dispatch).and_raise(StandardError, 'queue unavailable')
+
+      expect(Rails.logger).to receive(:error).with(/Failed to dispatch incoming-message automation event/)
+
+      expect { message.send(:set_conversation_activity) }.not_to raise_error
+    end
+  end
+
+  describe '#reopen_conversation' do
+    it 'reports when an incoming message changes the conversation status' do
+      status = 'snoozed'
+      conversation = double(
+        'Conversation', muted?: false, snoozed?: true, pending?: false, resolved?: false,
+        open!: nil, inbox_id: 'inbox-1'
+      )
+      allow(conversation).to receive(:status) { status }
+      allow(conversation).to receive(:open!) { status = 'open' }
+      message = described_class.new(message_type: :incoming)
+      allow(message).to receive(:conversation).and_return(conversation)
+
+      expect(message.send(:reopen_conversation)).to be(true)
     end
   end
 end

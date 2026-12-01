@@ -17,6 +17,7 @@ module Events::Types
   # conversation events
   CONVERSATION_CREATED = 'conversation.created'
   CONVERSATION_UPDATED = 'conversation.updated'
+  CONVERSATION_INCOMING_MESSAGE_RECEIVED = 'conversation.incoming_message_received'
   CONVERSATION_READ = 'conversation.read'
   CONVERSATION_BOT_HANDOFF = 'conversation.bot_handoff'
   CONVERSATION_HUMAN_HANDOFF = 'conversation.human_handoff'

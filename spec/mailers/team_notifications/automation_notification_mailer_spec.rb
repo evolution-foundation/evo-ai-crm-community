@@ -31,6 +31,27 @@ RSpec.describe TeamNotifications::AutomationNotificationMailer, type: :mailer do
       described_class.conversation_creation(conversation, team, 'Conversa atualizada').deliver_now
     end
 
+    it 'filters blank team member email addresses before delivery' do
+      members = [nil, '', '  ', 'agent@example.com'].map do |email|
+        team_member_class.new(user_class.new(email))
+      end
+      allow(team).to receive(:team_members).and_return(members)
+
+      described_class.conversation_creation(conversation, team, 'Conversa atualizada').deliver_now
+
+      expect(ActionMailer::Base.deliveries.last.to).to eq(['agent@example.com'])
+    end
+
+    it 'skips delivery when all team member email addresses are blank' do
+      members = [nil, '', '  '].map { |email| team_member_class.new(user_class.new(email)) }
+      allow(team).to receive(:team_members).and_return(members)
+      expect_any_instance_of(described_class).not_to receive(:send_mail_with_liquid)
+
+      expect do
+        described_class.conversation_creation(conversation, team, 'Conversa atualizada').deliver_now
+      end.not_to change { ActionMailer::Base.deliveries.size }
+    end
+
     it 'skips mail composition when SMTP is not configured' do
       allow_any_instance_of(described_class).to receive(:smtp_config_set_or_development?).and_return(false)
       expect_any_instance_of(described_class).not_to receive(:send_mail_with_liquid)
