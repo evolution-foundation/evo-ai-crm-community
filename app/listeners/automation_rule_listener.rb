@@ -12,6 +12,10 @@ class AutomationRuleListener < BaseListener
     process_conversation_event(event, 'conversation_updated')
   end
 
+  def conversation_incoming_message_received(event)
+    process_conversation_event(event, 'conversation_updated')
+  end
+
   def conversation_created(event)
     process_conversation_event(event, 'conversation_created')
   end

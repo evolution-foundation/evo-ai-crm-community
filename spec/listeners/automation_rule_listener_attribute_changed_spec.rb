@@ -27,6 +27,16 @@ RSpec.describe AutomationRuleListener do
 
   let!(:label_atleta) { Label.create!(title: 'atleta', color: '#abcdef') }
 
+  describe '#conversation_incoming_message_received' do
+    it 'evaluates conversation_updated rules without changing the automation event name' do
+      event = AttributeChangedEvent.new({ conversation: conversation, changed_attributes: nil })
+
+      expect(listener).to receive(:process_conversation_event).with(event, 'conversation_updated')
+
+      listener.conversation_incoming_message_received(event)
+    end
+  end
+
   def build_rule(conditions:, event_name: 'conversation_updated')
     rule = AutomationRule.new(
       name: "rule-#{SecureRandom.hex(4)}",

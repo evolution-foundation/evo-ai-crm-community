@@ -339,9 +339,9 @@ class Message < ApplicationRecord
 
   def execute_after_create_commit_callbacks
     # rails issue with order of active record callbacks being executed https://github.com/rails/rails/issues/20911
-    reopen_conversation
+    conversation_updated_by_reopen = reopen_conversation
     notify_via_mail
-    set_conversation_activity
+    set_conversation_activity(dispatch_conversation_updated: !conversation_updated_by_reopen)
     increment_prometheus_message_counter
     dispatch_create_events
     send_reply
@@ -417,8 +417,10 @@ class Message < ApplicationRecord
   end
 
   def reopen_conversation
-    return if conversation.muted?
-    return unless incoming?
+    return false if conversation.muted?
+    return false unless incoming?
+
+    previous_status = conversation.status
 
     conversation.open! if conversation.snoozed?
 
@@ -443,6 +445,8 @@ class Message < ApplicationRecord
     end
 
     reopen_resolved_conversation if conversation.resolved?
+
+    conversation.status != previous_status
   end
 
   def reopen_resolved_conversation
@@ -512,8 +516,18 @@ class Message < ApplicationRecord
     errors.add(:attachments, message: 'exceeded maximum allowed') if attachments.size >= NUMBER_OF_PERMITTED_ATTACHMENTS
   end
 
-  def set_conversation_activity
+  def set_conversation_activity(dispatch_conversation_updated: true)
     refresh_conversation_activity!(created_at, use_current_time: true)
+    return unless dispatch_conversation_updated && incoming? && !private? && conversation
+
+    Rails.configuration.dispatcher.dispatch(
+      Events::Types::CONVERSATION_INCOMING_MESSAGE_RECEIVED,
+      Time.zone.now,
+      conversation: conversation,
+      changed_attributes: nil
+    )
+  rescue StandardError => e
+    Rails.logger.error "[Message] Failed to dispatch incoming-message automation event message=#{id} conversation=#{conversation&.id}: #{e.class}: #{e.message}"
   end
 
   # Wisper event publishers

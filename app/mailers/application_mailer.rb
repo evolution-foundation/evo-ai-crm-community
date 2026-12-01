@@ -36,6 +36,12 @@ class ApplicationMailer < ActionMailer::Base
     false
   end
 
+  # The CRM frontend is deployed separately from this API-only backend.
+  def app_conversation_url(id:)
+    frontend_base_url = ENV.fetch('FRONTEND_URL', 'http://localhost:5173').chomp('/')
+    "#{frontend_base_url}/conversations/#{@conversation.uuid}"
+  end
+
   private
 
   def load_dynamic_mail_settings
