@@ -29,7 +29,7 @@ RSpec.describe AutomationRuleListener do
 
   describe '#conversation_incoming_message_received' do
     it 'evaluates conversation_updated rules without changing the automation event name' do
-      event = AttributeChangedEvent.new(conversation: conversation, changed_attributes: nil)
+      event = AttributeChangedEvent.new({ conversation: conversation, changed_attributes: nil })
 
       expect(listener).to receive(:process_conversation_event).with(event, 'conversation_updated')
 
