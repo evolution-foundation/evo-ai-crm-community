@@ -183,7 +183,130 @@ RSpec.describe Whatsapp::Providers::WhatsappCloudService do
     end
   end
 
+  describe '#send_attachment_message routing' do
+    let(:image_blob) { instance_double('ActiveStorage::Blob', content_type: 'image/png') }
+
+    it 'uploads an image with a stored file instead of sending a link' do
+      image_file = instance_double('AttachmentFile', blob: image_blob, filename: 'image.png', attached?: true)
+      image_attachment = instance_double('Attachment', file: image_file, file_type: 'image')
+      image_message = double('Message', attachments: [image_attachment])
+
+      expect(service).to receive(:send_attachment_via_media_upload)
+        .with('5511999999999', image_message, image_attachment, 'image')
+      expect(service).not_to receive(:send_attachment_via_link)
+
+      service.send(:send_attachment_message, '5511999999999', image_message)
+    end
+
+    it 'falls back to the link when the attachment has no stored file' do
+      empty_file = instance_double('AttachmentFile', attached?: false)
+      linked_attachment = instance_double('Attachment', file: empty_file, file_type: 'image')
+      linked_message = double('Message', attachments: [linked_attachment])
+
+      expect(service).to receive(:send_attachment_via_link)
+        .with('5511999999999', linked_message, linked_attachment, 'image')
+      expect(service).not_to receive(:send_attachment_via_media_upload)
+
+      service.send(:send_attachment_message, '5511999999999', linked_message)
+    end
+  end
+
+  describe '#send_attachment_via_media_upload' do
+    let(:image_blob) { instance_double('ActiveStorage::Blob', content_type: 'image/png') }
+    let(:image_file) { instance_double('AttachmentFile', blob: image_blob, filename: 'image.png') }
+    let(:image_attachment) { instance_double('Attachment', file: image_file) }
+    let(:media_message) { double('Message', id: 7, content: 'Segue a foto', content_attributes: {}) }
+    let(:success_response) do
+      instance_double(
+        HTTParty::Response,
+        success?: true,
+        parsed_response: { 'messages' => [{ 'id' => 'wamid.456' }], 'error' => nil }
+      )
+    end
+
+    it 'uploads the image within the 5 MB limit and sends it by media id, not by link' do
+      expect(service).to receive(:upload_media_to_whatsapp)
+        .with(temp_file.path, 'image/png', max_bytes: 5.megabytes, error_prefix: 'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED')
+        .and_return('media_img')
+
+      sent_body = nil
+      expect(HTTParty).to receive(:post) do |_url, options|
+        sent_body = JSON.parse(options[:body])
+        success_response
+      end
+
+      result = service.send(:send_attachment_via_media_upload, '5511999999999', media_message, image_attachment, 'image')
+
+      expect(result).to eq('wamid.456')
+      expect(sent_body['type']).to eq('image')
+      expect(sent_body['image']).to eq('id' => 'media_img', 'caption' => 'Segue a foto')
+      expect(temp_file).to have_received(:close!)
+    end
+
+    it 'sends the filename for documents' do
+      pdf_blob = instance_double('ActiveStorage::Blob', content_type: 'application/pdf')
+      pdf_file = instance_double('AttachmentFile', blob: pdf_blob, filename: 'etiquetas_44905.pdf')
+      pdf_attachment = instance_double('Attachment', file: pdf_file)
+      no_caption_message = double('Message', id: 8, content: nil, content_attributes: {})
+
+      expect(service).to receive(:upload_media_to_whatsapp)
+        .with(temp_file.path, 'application/pdf', max_bytes: 100.megabytes, error_prefix: 'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED')
+        .and_return('media_pdf')
+
+      sent_body = nil
+      expect(HTTParty).to receive(:post) do |_url, options|
+        sent_body = JSON.parse(options[:body])
+        success_response
+      end
+
+      service.send(:send_attachment_via_media_upload, '5511999999999', no_caption_message, pdf_attachment, 'document')
+
+      expect(sent_body['document']).to eq('id' => 'media_pdf', 'filename' => 'etiquetas_44905.pdf')
+    end
+
+    it 'records the upload reason without sending the message when Meta rejects the upload' do
+      allow(service).to receive(:upload_media_to_whatsapp).and_raise(
+        described_class::MediaUploadError,
+        'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED - WhatsApp API Error (131053) - Unsupported media type'
+      )
+      expect(HTTParty).not_to receive(:post)
+
+      result = service.send(:send_attachment_via_media_upload, '5511999999999', media_message, image_attachment, 'image')
+
+      expect(result).to be_nil
+      expect(service.last_delivery_error).to include('WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED')
+      expect(temp_file).to have_received(:close!)
+    end
+
+    it 'records a reason when the upload returns no media id' do
+      allow(service).to receive(:upload_media_to_whatsapp).and_return(nil)
+      expect(HTTParty).not_to receive(:post)
+
+      result = service.send(:send_attachment_via_media_upload, '5511999999999', media_message, image_attachment, 'image')
+
+      expect(result).to be_nil
+      expect(service.last_delivery_error).to include('upload returned no media id')
+    end
+  end
+
   describe '#upload_media_to_whatsapp' do
+    it 'uses the given limit and prefix for non-audio media' do
+      upload_file = Tempfile.new(['image', '.png'])
+      upload_file.write('x')
+      upload_file.rewind
+      allow(File).to receive(:size).and_call_original
+      allow(File).to receive(:size).with(upload_file.path).and_return(5.megabytes + 1)
+
+      expect(HTTParty).not_to receive(:post)
+
+      expect do
+        service.send(:upload_media_to_whatsapp, upload_file.path, 'image/png',
+                     max_bytes: 5.megabytes, error_prefix: 'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED')
+      end.to raise_error(described_class::MediaUploadError, /WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED .* over the 5242880 byte limit/)
+    ensure
+      upload_file.close!
+    end
+
     it 'raises with explicit prefix when cloud api rejects media' do
       upload_file = Tempfile.new(['audio', '.webm'])
       upload_file.write('dummy audio data')
