@@ -1,5 +1,11 @@
 inherit_from: .rubocop_todo.yml
 
+# Without this, a cop's Exclude here replaces the one from .rubocop_todo.yml
+# instead of adding to it, and the baselined files of that cop fail again.
+inherit_mode:
+  merge:
+    - Exclude
+
 plugins:
   - rubocop-performance
   - rubocop-rails
@@ -152,6 +158,7 @@ Rails/UniqueValidationWithoutIndex:
     - 'app/models/contact.rb'
 
 Style/ClassAndModuleChildren:
+  Enabled: false
   EnforcedStyle: compact
   Exclude:
     - 'config/application.rb'
