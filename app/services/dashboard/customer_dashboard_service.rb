@@ -3,6 +3,8 @@
 module Dashboard
   class CustomerDashboardService
     WEEKDAY_LABELS = %w[Dom Seg Ter Qua Qui Sex Sab].freeze
+    DEFAULT_TIMEZONE = ENV.fetch('DASHBOARD_TIMEZONE', 'America/Sao_Paulo')
+    MAX_VALID_RESPONSE_SECONDS = 48.hours.to_i
 
     def initialize(account: nil, params:)
       @filters = Dashboard::FiltersBuilder.new(params: params)
@@ -31,17 +33,30 @@ module Dashboard
 
     private
 
+    def display_timezone
+      DEFAULT_TIMEZONE
+    end
+
+    def period_dates
+      @period_dates ||= begin
+        start_date = @filters.time_range.begin.in_time_zone(display_timezone).to_date
+        end_date = @filters.time_range.end.in_time_zone(display_timezone).to_date
+        (start_date..end_date).to_a
+      end
+    end
+
     def build_period
       {
         since: @filters.time_range.begin.to_i,
         until: @filters.time_range.end.to_i,
-        days: ((@filters.time_range.end.to_date - @filters.time_range.begin.to_date).to_i + 1)
+        days: period_dates.size
       }
     end
 
     def build_stats
-      period_conversations = scoped_conversations
+      period_conversations = scoped_active_conversations
       current_operational_conversations = scoped_conversations_current
+                                          .where("COALESCE(conversations.custom_attributes->>'archived', 'false') != 'true'")
       events = scoped_reporting_events
       messages = scoped_messages
 
@@ -50,11 +65,11 @@ module Dashboard
         open_conversations: current_operational_conversations.open.count,
         pending_conversations: current_operational_conversations.pending.count,
         unattended_conversations: current_operational_conversations.open.unattended.count,
-        unassigned_conversations: current_operational_conversations.open.unassigned.count,
+        unassigned_conversations: current_operational_conversations.where(status: %i[open pending]).unassigned.count,
         incoming_messages_count: messages.incoming.count,
         outgoing_messages_count: messages.outgoing.count,
-        avg_first_response_time_seconds: average_event_value(events, 'first_response'),
-        avg_resolution_time_seconds: average_event_value(events, 'conversation_resolved')
+        avg_first_response_time_seconds: median_event_value(events, 'first_response'),
+        avg_resolution_time_seconds: median_event_value(events, 'conversation_resolved')
       }
     end
 
@@ -69,7 +84,7 @@ module Dashboard
     end
 
     def build_ai_vs_human
-      outgoing_messages = scoped_messages.outgoing.where(private: false)
+      outgoing_messages = scoped_messages.reorder(nil).outgoing.where(private: false)
       ai_messages = outgoing_messages.where(sender_type: 'AgentBot')
       human_messages = outgoing_messages.where(sender_type: 'User')
       ai_count = ai_messages.count
@@ -80,8 +95,8 @@ module Dashboard
       human_conversations = human_messages.select(:conversation_id).distinct.count
 
       first_response_events = scoped_reporting_events.where(name: 'first_response')
-      human_first_response = first_response_events.where.not(user_id: nil).average(:value).to_f.round(2)
-      ai_first_response = first_response_events.where(user_id: nil).average(:value).to_f.round(2)
+      human_first_response = median_response_seconds(first_response_events.where.not(user_id: nil))
+      ai_first_response = median_response_seconds(first_response_events.where(user_id: nil))
 
       {
         ai_messages_count: ai_count,
@@ -139,12 +154,24 @@ module Dashboard
     end
 
     def build_channels
-      conversations = scoped_conversations
-      total_conversations = conversations.count
-      value_by_inbox_id = pipeline_value_by_inbox
-      inboxes = Inbox.where(id: conversations.select(:inbox_id).distinct).index_by(&:id)
+      # Count distinct conversations with real message traffic per inbox_id so multi-channel
+      # unified threads and reopened conversations credit the actual channel used.
+      channel_counts = scoped_messages
+                       .reorder(nil)
+                       .where(private: false, message_type: %i[incoming outgoing])
+                       .group(:inbox_id)
+                       .pluck(:inbox_id, Arel.sql('COUNT(DISTINCT messages.conversation_id)'))
+                       .to_h
 
-      conversations.group(:inbox_id).count.map do |inbox_id, count|
+      if channel_counts.empty?
+        channel_counts = scoped_active_conversations.group(:inbox_id).count
+      end
+
+      total_conversations = channel_counts.values.sum
+      value_by_inbox_id = pipeline_value_by_inbox
+      inboxes = Inbox.where(id: channel_counts.keys).index_by(&:id)
+
+      channel_counts.map do |inbox_id, count|
         {
           id: inbox_id,
           name: inboxes[inbox_id]&.name || 'Canal removido',
@@ -156,13 +183,17 @@ module Dashboard
     end
 
     def build_agents
-      conversations = scoped_conversations.where.not(assignee_id: nil)
+      conversations = scoped_active_conversations.where.not(assignee_id: nil)
       total_conversations = conversations.count
       conversations_by_agent = conversations.group(:assignee_id).count
-      first_response_by_agent = scoped_reporting_events.where(name: 'first_response')
-                                                      .where.not(user_id: nil)
-                                                      .group(:user_id)
-                                                      .average(:value)
+
+      valid_fr_scope = valid_response_scope(scoped_reporting_events.where(name: 'first_response').where.not(user_id: nil))
+      first_response_by_agent = ReportingEvent
+                                .where(id: valid_fr_scope.select(:id))
+                                .group(:user_id)
+                                .pluck(:user_id, Arel.sql('PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY value)'))
+                                .to_h
+
       users = User.where(id: conversations_by_agent.keys).index_by(&:id)
       conversations_by_agent.map do |agent_id, count|
         user = users[agent_id]
@@ -199,10 +230,29 @@ module Dashboard
     end
 
     def build_trends
-      conversation_trend = scoped_conversations.group_by_day(:created_at, range: @filters.time_range, time_zone: 'UTC').count
-      first_response_trend = scoped_reporting_events.where(name: 'first_response')
-                                                   .group_by_day(:created_at, range: @filters.time_range, time_zone: 'UTC')
-                                                   .average(:value)
+      tz_sql = ActiveRecord::Base.connection.quote(display_timezone)
+      msg_day_sql = Arel.sql("DATE(messages.created_at AT TIME ZONE 'UTC' AT TIME ZONE #{tz_sql})")
+      raw_daily_conversations = scoped_messages
+                                .reorder(nil)
+                                .where(private: false, message_type: :incoming)
+                                .group(msg_day_sql)
+                                .pluck(msg_day_sql, Arel.sql('COUNT(DISTINCT messages.conversation_id)'))
+                                .to_h
+                                .transform_keys { |d| d.is_a?(Date) ? d : Date.parse(d.to_s) }
+
+      conversation_trend = period_dates.index_with { |date| raw_daily_conversations[date].to_i }
+
+      ev_day_sql = Arel.sql("DATE(reporting_events.created_at AT TIME ZONE 'UTC' AT TIME ZONE #{tz_sql})")
+      valid_fr_scope = valid_response_scope(scoped_reporting_events.where(name: 'first_response'))
+      raw_daily_response = ReportingEvent
+                           .where(id: valid_fr_scope.select(:id))
+                           .group(ev_day_sql)
+                           .pluck(ev_day_sql, Arel.sql('PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY value)'))
+                           .to_h
+                           .transform_keys { |d| d.is_a?(Date) ? d : Date.parse(d.to_s) }
+
+      first_response_trend = period_dates.index_with { |date| raw_daily_response[date].to_f }
+
       heatmap = build_operation_heatmap
       peak_period_day = conversation_trend.max_by { |_date, count| count.to_i }
 
@@ -218,14 +268,18 @@ module Dashboard
     end
 
     def build_operation_heatmap
-      grouped = scoped_conversations
-                .group(
-                  Arel.sql("DATE(conversations.created_at AT TIME ZONE 'UTC')"),
-                  Arel.sql("EXTRACT(HOUR FROM conversations.created_at AT TIME ZONE 'UTC')::int")
-                )
-                .count
+      tz_sql = ActiveRecord::Base.connection.quote(display_timezone)
+      date_expr = Arel.sql("DATE(messages.created_at AT TIME ZONE 'UTC' AT TIME ZONE #{tz_sql})")
+      hour_expr = Arel.sql("EXTRACT(HOUR FROM messages.created_at AT TIME ZONE 'UTC' AT TIME ZONE #{tz_sql})::int")
 
-      dates = (@filters.time_range.begin.to_date..@filters.time_range.end.to_date).to_a
+      grouped = scoped_messages
+                .reorder(nil)
+                .where(private: false, message_type: :incoming)
+                .group(date_expr, hour_expr)
+                .pluck(date_expr, hour_expr, Arel.sql('COUNT(DISTINCT messages.conversation_id)'))
+                .each_with_object({}) { |(d, h, c), acc| acc[[d, h]] = c }
+
+      dates = period_dates
       date_to_index = dates.each_with_index.to_h
       matrix = Array.new(dates.size) { Array.new(24, 0) }
       weekday_totals = Array.new(7, 0)
@@ -295,7 +349,7 @@ module Dashboard
       hour_summary = 24.times.map { |hour| { hour: hour, conversations: hour_totals[hour] } }
 
       {
-        timezone: 'UTC',
+        timezone: display_timezone,
         days: days,
         hours: (0..23).to_a,
         cells: cells,
@@ -329,8 +383,20 @@ module Dashboard
       values
     end
 
-    def average_event_value(events_scope, event_name)
-      events_scope.where(name: event_name).average(:value).to_f.round(2)
+    def valid_response_scope(scope)
+      bounded = scope.where('reporting_events.value > 0 AND reporting_events.value <= ?', MAX_VALID_RESPONSE_SECONDS)
+      bounded.exists? ? bounded : scope.where('reporting_events.value > 0')
+    end
+
+    def median_response_seconds(scope)
+      target = valid_response_scope(scope)
+      val = ReportingEvent.where(id: target.select(:id))
+                          .pick(Arel.sql('PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY value)'))
+      val.to_f.round(2)
+    end
+
+    def median_event_value(events_scope, event_name)
+      median_response_seconds(events_scope.where(name: event_name))
     end
 
     def percentage(value, total)
@@ -341,6 +407,18 @@ module Dashboard
 
     def scoped_conversations
       @scoped_conversations ||= @filters.conversation_scope(Conversation.all)
+    end
+
+    def scoped_active_conversations
+      @scoped_active_conversations ||= begin
+        msg_conv_ids = scoped_messages.reorder(nil).where(private: false).select(:conversation_id)
+        scoped_conversations_current.where(
+          'conversations.created_at BETWEEN ? AND ? OR conversations.id IN (?)',
+          @filters.time_range.begin,
+          @filters.time_range.end,
+          msg_conv_ids
+        )
+      end
     end
 
     def scoped_reporting_events
