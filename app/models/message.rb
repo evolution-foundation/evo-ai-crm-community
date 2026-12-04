@@ -452,21 +452,25 @@ class Message < ApplicationRecord
   end
 
   def reopen_resolved_conversation
+    target_inbox = inbox || conversation.inbox
+    should_reassign = target_inbox&.enable_auto_assignment? &&
+                      target_inbox.member_ids_with_assignment_capacity.present?
+
     # mark resolved bot conversation as pending to be reopened by bot processor service
     if conversation.inbox.active_bot?
-      conversation.pending!
+      reopen_attrs = { status: :pending }
+      reopen_attrs[:assignee_id] = nil if should_reassign
+      conversation.update!(reopen_attrs)
     else
       if conversation.inbox.api?
         Current.executed_by = sender if reopened_by_contact?
       end
 
       status_to_set = conversation.inbox.default_conversation_status_value
-      Rails.logger.info "[Message] reopen_resolved_conversation - conversation_id: #{conversation.id}, inbox_default: #{status_to_set}"
-      if status_to_set == :pending
-        conversation.pending!
-      else
-        conversation.open!
-      end
+      Rails.logger.info "[Message] reopen_resolved_conversation - conversation_id: #{conversation.id}, inbox_default: #{status_to_set}, reassign: #{should_reassign}"
+      reopen_attrs = { status: status_to_set == :pending ? :pending : :open }
+      reopen_attrs[:assignee_id] = nil if should_reassign
+      conversation.update!(reopen_attrs)
     end
   end
 
