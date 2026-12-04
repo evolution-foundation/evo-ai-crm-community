@@ -24,17 +24,17 @@ class ReportingEventListener < BaseListener
   def first_reply_created(event)
     message = extract_message_and_account(event)[0]
     conversation = message.conversation
-    first_response_time = message.created_at.to_i - last_non_human_activity(conversation).to_i
+    start_time = last_non_human_activity(conversation, message)
+    first_response_time = [message.created_at.to_i - start_time.to_i, 0].max
 
     reporting_event = ReportingEvent.new(
       name: 'first_response',
       value: first_response_time,
-      value_in_business_hours: business_hours(conversation.inbox, last_non_human_activity(conversation),
-                                              message.created_at),
+      value_in_business_hours: business_hours(conversation.inbox, start_time, message.created_at),
       inbox_id: conversation.inbox_id,
       user_id: message.sender_id,
       conversation_id: conversation.id,
-      event_start_time: last_non_human_activity(conversation),
+      event_start_time: start_time,
       event_end_time: message.created_at
     )
 

@@ -17,13 +17,25 @@ module ReportingEventHelper
     from_in_inbox_timezone.working_time_until(to_in_inbox_timezone)
   end
 
-  def last_non_human_activity(conversation)
+  def last_non_human_activity(conversation, reply_message = nil)
     # check if a handoff event already exists
     handoff_event = ReportingEvent.where(conversation_id: conversation.id, name: 'conversation_bot_handoff').last
+    base_time = handoff_event&.event_end_time || conversation.created_at
 
-    # if a handoff exists, last non human activity is when the handoff ended,
-    # otherwise it's when the conversation was created
-    handoff_event&.event_end_time || conversation.created_at
+    # For reopened or migrated conversations that lacked a prior first_reply_created_at,
+    # anchor the SLA timer to when the customer actually started waiting rather than a months-old created_at.
+    return conversation.waiting_since if conversation.waiting_since.present? && conversation.waiting_since > base_time
+
+    if reply_message.present? && (reply_message.created_at - base_time) > 1.day
+      last_incoming_at = conversation.messages.reorder(created_at: :desc)
+                                     .where(message_type: :incoming, private: false)
+                                     .where('created_at <= ?', reply_message.created_at)
+                                     .limit(1)
+                                     .pick(:created_at)
+      return last_incoming_at if last_incoming_at.present? && last_incoming_at > base_time
+    end
+
+    base_time
   end
 
   private

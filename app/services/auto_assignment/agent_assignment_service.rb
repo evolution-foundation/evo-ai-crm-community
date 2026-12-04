@@ -1,11 +1,17 @@
 class AutoAssignment::AgentAssignmentService
   # Allowed agent ids: array
-  # This is the list of agents from which an agent can be assigned to this conversation
-  # examples: Agents with assignment capacity, Agents who are members of a team etc
-  pattr_initialize [:conversation!, :allowed_agent_ids!]
+  # This is the list of agents from which an agent can be assigned to this conversation.
+  # Distributes among ALL selected collaborators (inbox members), regardless of their
+  # online/offline status, prioritizing the collaborator(s) with the fewest currently
+  # active (open/pending, non-archived) conversations and using round-robin to break ties.
+  pattr_initialize [:conversation!, :allowed_agent_ids!, { inbox: nil }]
 
   def find_assignee
-    round_robin_manage_service.available_agent(allowed_agent_ids: allowed_online_agent_ids)
+    agent_ids = Array(allowed_agent_ids).compact.map(&:to_s).uniq
+    return nil if agent_ids.empty?
+
+    candidate_ids = least_loaded_agent_ids(agent_ids)
+    round_robin_manage_service.available_agent(allowed_agent_ids: candidate_ids)
   end
 
   def perform
@@ -15,24 +21,31 @@ class AutoAssignment::AgentAssignmentService
 
   private
 
-  def online_agent_ids
-    online_agents = OnlineStatusTracker.get_available_users
-    online_agents.select { |_key, value| value.eql?('online') }.keys if online_agents.present?
+  def target_inbox
+    @inbox || conversation.inbox
   end
 
-  def allowed_online_agent_ids
-    # We want to perform roundrobin only over online agents
-    # Hence taking an intersection of online agents and allowed member ids
+  def least_loaded_agent_ids(agent_ids)
+    return agent_ids if agent_ids.size <= 1
 
-    # the online user ids are string, since its from redis, allowed member ids are integer, since its from active record
-    @allowed_online_agent_ids ||= online_agent_ids & allowed_agent_ids&.map(&:to_s)
+    counts = active_conversation_counts(agent_ids)
+    min_load = agent_ids.map { |id| counts[id] || 0 }.min
+    agent_ids.select { |id| (counts[id] || 0) == min_load }
+  end
+
+  def active_conversation_counts(agent_ids)
+    ::Conversation.where(assignee_id: agent_ids, status: %i[open pending])
+                  .where("COALESCE(custom_attributes->>'archived', 'false') != 'true'")
+                  .group(:assignee_id)
+                  .count
+                  .transform_keys(&:to_s)
   end
 
   def round_robin_manage_service
-    @round_robin_manage_service ||= AutoAssignment::InboxRoundRobinService.new(inbox: conversation.inbox)
+    @round_robin_manage_service ||= AutoAssignment::InboxRoundRobinService.new(inbox: target_inbox)
   end
 
   def round_robin_key
-    format(::Redis::Alfred::ROUND_ROBIN_AGENTS, inbox_id: conversation.inbox_id)
+    format(::Redis::Alfred::ROUND_ROBIN_AGENTS, inbox_id: target_inbox.id)
   end
 end
