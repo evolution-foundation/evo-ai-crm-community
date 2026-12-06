@@ -1,0 +1,58 @@
+# Smoke: fresh database validation of the image under test (SMOKE_IMAGE)
+#
+# Starts an empty Postgres and Redis and runs the image built from the commit
+# (in CI) or the published :latest (manual run without SMOKE_IMAGE). The image
+# boots with its own ENTRYPOINT (docker/entrypoints/rails.sh runs db:prepare)
+# and CMD; it passes when /health/ready answers "ready":true.
+#
+# RAILS_ENV comes from SMOKE_RAILS_ENV (default development, for a manual run).
+# CI uses production, the same environment as the published image.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: evo
+      POSTGRES_PASSWORD: evo
+      POSTGRES_DB: evo_crm_smoke
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evo -d evo_crm_smoke"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  evo-crm:
+    # CI sets SMOKE_IMAGE to the image built from the commit under test; the
+    # published :latest is only the default for a manual run.
+    image: ${SMOKE_IMAGE:-evoapicloud/evo-ai-crm-community:latest}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+    # .env.example carries the variables the boot needs; only what differs in
+    # the smoke is overridden below.
+    env_file:
+      - .env.example
+    environment:
+      RAILS_ENV: ${SMOKE_RAILS_ENV:-development}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USERNAME: evo
+      POSTGRES_PASSWORD: evo
+      POSTGRES_DATABASE: evo_crm_smoke
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ""
+      RAILS_LOG_TO_STDOUT: "true"
+      # config/environments/production.rb refuses a localhost BACKEND_URL.
+      BACKEND_URL: https://crm.smoke.example
+    ports:
+      # Loopback only: the smoke credentials are public.
+      - "127.0.0.1:13000:3000"
+    # No `command:`: the image boots as published, with its ENTRYPOINT and CMD.

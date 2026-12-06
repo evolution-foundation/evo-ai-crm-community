@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# EVO-2187 — cascade-deletion coverage guard.
+# Cascade-deletion coverage guard.
 #
 # Deleting a contact (Api::V1::ContactsController#cleanup_contact_dependent_records)
 # or a conversation/inbox (DeleteObjectJob#cleanup_conversation_dependencies!) destroys
 # a chain of rows. A table with a FK into that chain that is neither ON DELETE CASCADE
 # nor removed before the parent goes away raises PG::ForeignKeyViolation — 422 on the
-# contact path, 500 on the job path. macro_executions was exactly this (EVO-2186).
+# contact path, 500 on the job path. macro_executions was exactly this.
 #
 # Both cleanups are hand-maintained lists, so the next such FK reintroduces the bug
 # silently. This guard fails the build when a non-cascade FK into the chain is not in
@@ -50,7 +50,7 @@ pluralize() { case "$1" in *s) printf '%s' "$1" ;; *) printf '%ss' "$1" ;; esac;
 # 1. Collect (child, parent, cascade) triples from db/schema.rb.
 # ---------------------------------------------------------------------------
 if [ ! -f "$SCHEMA" ]; then
-  echo "::error::schema file '${SCHEMA}' not found — the guard cannot verify anything. Fix the path (EVO-2187)."
+  echo "::error::schema file '${SCHEMA}' not found — the guard cannot verify anything. Fix the path."
   exit 1
 fi
 
@@ -69,7 +69,7 @@ done < <(grep -E '^[[:space:]]*add_foreign_key "[^"]+", "[^"]+"' "$SCHEMA")
 # A dump with no foreign keys at all means the format changed (structure.sql), the
 # path is wrong, or the file is truncated. Passing green there is how a guard rots.
 if [ "$schema_fk_lines" -eq 0 ]; then
-  echo "::error::no add_foreign_key found in '${SCHEMA}'. Either the path is wrong or the schema format changed — the guard would pass vacuously, so it fails instead (EVO-2187)."
+  echo "::error::no add_foreign_key found in '${SCHEMA}'. Either the path is wrong or the schema format changed — the guard would pass vacuously, so it fails instead."
   exit 1
 fi
 
@@ -138,14 +138,14 @@ if [ -f "$ALLOWLIST" ]; then
   allow="$(sed 's/\r$//' "$ALLOWLIST" | grep -vE '^[[:space:]]*(#|$)' | awk 'NF>=2 { print $1 " " $2 }')"
   bad_fmt="$(sed 's/\r$//' "$ALLOWLIST" | grep -vE '^[[:space:]]*(#|$)' | awk 'NF<2 { print $1 }')"
   if [ -n "$bad_fmt" ]; then
-    err "allowlist '${ALLOWLIST}' has entries without a parent table: $(printf '%s' "$bad_fmt" | tr '\n' ' '). Format is '<child_table> <parent_table>   # how it is handled' (EVO-2187)."
+    err "allowlist '${ALLOWLIST}' has entries without a parent table: $(printf '%s' "$bad_fmt" | tr '\n' ' '). Format is '<child_table> <parent_table>   # how it is handled'."
   fi
 fi
 in_allow() { printf '%s\n' "$allow" | grep -qxF "$1 $2"; }
 
 # ---------------------------------------------------------------------------
-# 4. Evidence: an allowlist entry must correspond to real cleanup code. The EVO-2186
-#    failure mode was a MISSING destroy_all, and a plain text file cannot notice that
+# 4. Evidence: an allowlist entry must correspond to real cleanup code. The
+#    macro_executions failure mode was a MISSING destroy_all, and a plain text file cannot notice that
 #    someone deleted the line.
 #
 #    Accepted evidence for table `foo_bars`:
@@ -165,7 +165,7 @@ if [ "$EVIDENCE_ROOT" = "-" ]; then
 else
   for f in $EVIDENCE_CLEANUPS; do
     if [ ! -f "${EVIDENCE_ROOT}/${f}" ]; then
-      echo "::error::cleanup source '${EVIDENCE_ROOT}/${f}' not found — the allowlist cannot be verified. Update EVIDENCE_CLEANUPS in this script if the method moved (EVO-2187)."
+      echo "::error::cleanup source '${EVIDENCE_ROOT}/${f}' not found — the allowlist cannot be verified. Update EVIDENCE_CLEANUPS in this script if the method moved."
       exit 1
     fi
   done
@@ -200,16 +200,16 @@ while IFS=' ' read -r child parent cascade src; do
   checked=$((checked + 1))
 
   if ! in_allow "$child" "$parent"; then
-    err "FK '${child}' -> '${parent}' (${src}) has no ON DELETE CASCADE and is not in ${ALLOWLIST}. Deleting a contact/conversation/inbox will fail with PG::ForeignKeyViolation (422 on the contact path, 500 on the job path) unless something removes '${child}' first. Fix: add on_delete: :cascade, OR a synchronous 'dependent: :destroy' association (NOT :destroy_async — it enqueues a job and does not delete in the same transaction), OR add '${child} ${parent}' to the allowlist AFTER covering it in cleanup_contact_dependent_records AND DeleteObjectJob#cleanup_conversation_dependencies! (EVO-2187)."
+    err "FK '${child}' -> '${parent}' (${src}) has no ON DELETE CASCADE and is not in ${ALLOWLIST}. Deleting a contact/conversation/inbox will fail with PG::ForeignKeyViolation (422 on the contact path, 500 on the job path) unless something removes '${child}' first. Fix: add on_delete: :cascade, OR a synchronous 'dependent: :destroy' association (NOT :destroy_async — it enqueues a job and does not delete in the same transaction), OR add '${child} ${parent}' to the allowlist AFTER covering it in cleanup_contact_dependent_records AND DeleteObjectJob#cleanup_conversation_dependencies!."
     continue
   fi
 
   if [ "$evidence_enabled" = yes ] && ! has_cleanup_evidence "$child"; then
-    err "'${child}' is allowlisted for '${parent}' but no cleanup covers it: it is not referenced in ${EVIDENCE_CLEANUPS// /, } and has no synchronous 'dependent: :destroy' in ${EVIDENCE_MODELS}/. Either the cleanup line was removed, or it is only handled by :destroy_async, which does NOT prevent the FK violation. Restore the cleanup or drop the allowlist entry (EVO-2187)."
+    err "'${child}' is allowlisted for '${parent}' but no cleanup covers it: it is not referenced in ${EVIDENCE_CLEANUPS// /, } and has no synchronous 'dependent: :destroy' in ${EVIDENCE_MODELS}/. Either the cleanup line was removed, or it is only handled by :destroy_async, which does NOT prevent the FK violation. Restore the cleanup or drop the allowlist entry."
   fi
 done <<< "$pairs"
 
 if [ "$fail" -eq 0 ]; then
-  echo "OK: ${checked} non-cascade FK(s) into the contact/conversation delete chain, all allowlisted with real cleanup coverage (EVO-2187)."
+  echo "OK: ${checked} non-cascade FK(s) into the contact/conversation delete chain, all allowlisted with real cleanup coverage."
 fi
 exit "$fail"
