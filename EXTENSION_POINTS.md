@@ -241,9 +241,9 @@ end
 
 A consumer is expected to declare the community version range it
 supports in its own package metadata (gemspec / `package.json` /
-`go.mod`). A CI workflow (`community-with-extension-consumer-stub`) runs a neutral
-consumer stub against every community PR, failing the build on a
-contract break.
+`go.mod`). The **Extension Points Check** in `.github/workflows/ci.yml` checks
+this file against the live API and runs a neutral consumer stub on every
+change, failing the build on a contract break.
 
 ---
 

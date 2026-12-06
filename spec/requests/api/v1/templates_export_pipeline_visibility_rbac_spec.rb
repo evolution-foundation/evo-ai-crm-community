@@ -35,7 +35,8 @@ RSpec.describe 'Template export pipeline visibility scope (CRM-206)', type: :req
       Current.evo_permission_cache ||= {}
     end
     allow_any_instance_of(EvoAuthService).to receive(:check_user_permission) do |_svc, _uid, permission|
-      granted.include?(permission)
+      # Visibility is under test here, not the category permission: grant every read.
+      granted.include?(permission) || Templates::CategoryPermission::READ.value?(permission)
     end
   end
 
@@ -175,19 +176,13 @@ RSpec.describe 'Template export pipeline visibility scope (CRM-206)', type: :req
     end
   end
 
-  # --- the userless caller: the export delegates, it does not decide -----------
+  # --- the userless callers ----------------------------------------------------
 
-  # The CRM-205 review's High finding was the export answering this for itself. The
-  # answer belongs to the category's rule, and the two userless callers differ.
-  describe 'userless callers follow the pipeline rule' do
-    it 'lists public + default only for a bare userless caller — no private, no raise' do
+  describe 'userless callers reach the pipeline rule only with a service token' do
+    it 'leaves pipelines out for a bare userless caller, and does not raise' do
       Current.reset
 
-      names = Templates::ExportService.exportable_inventory(current_user: nil)['pipelines'].pluck(:name)
-
-      # Private pipelines exist in the DB; a bare caller sees none of them.
-      expect(names).to include('Shared public funnel')
-      expect(names).not_to include('Foreign private funnel', 'Exporter private funnel')
+      expect(Templates::ExportService.exportable_inventory(current_user: nil)).not_to have_key('pipelines')
     end
 
     it 'lists every pipeline for a service token, matching PipelinePolicy::Scope' do
@@ -207,15 +202,16 @@ RSpec.describe 'Template export pipeline visibility scope (CRM-206)', type: :req
     # Asserting what the router RETURNS, never a list of category names: a constant
     # nothing reads stays green while `for` quietly gains or loses a branch.
     it 'hands every account-wide category its untouched relation' do
-      %w[labels teams inboxes agents canned_responses message_templates custom_attributes].each do |category|
+      %w[labels teams agents canned_responses message_templates custom_attributes].each do |category|
         model = Templates::BundleBuilder::MODEL_MAP[category]
         expect(Templates::VisibilityScope.for(category, model, exporter).to_sql).to eq(model.all.to_sql)
       end
     end
 
-    it 'scopes the two categories that carry per-user visibility' do
+    it 'scopes the three categories that carry per-user visibility' do
       expect(Templates::VisibilityScope.for('pipelines', Pipeline, exporter).to_sql).not_to eq(Pipeline.all.to_sql)
       expect(Templates::VisibilityScope.for('macros', Macro, exporter).to_sql).not_to eq(Macro.all.to_sql)
+      expect(Templates::VisibilityScope.for('inboxes', Inbox, exporter).to_sql).not_to eq(Inbox.all.to_sql)
     end
 
     it 'delegates pipelines to the same rule the rest of the CRM reads through' do

@@ -205,7 +205,10 @@ Rails.application.routes.draw do
       end
 
       resources :agents, only: [:index, :create, :update, :destroy], controller: 'agents' do
-        post :bulk_create, on: :collection
+        collection do
+          post :bulk_create
+          post :import
+        end
       end
 
       resources :agent_bots, only: [:index, :create, :show, :update, :destroy], controller: 'agent_bots' do
@@ -231,7 +234,12 @@ Rails.application.routes.draw do
         scope module: 'contacts' do
           resources :conversations, only: [:index]
           resources :contact_inboxes, only: [:create]
-          resources :labels, only: [:create, :index]
+          resources :labels, only: [:create, :index] do
+            collection do
+              post :add
+              post :remove
+            end
+          end
           resources :notes
         end
       end

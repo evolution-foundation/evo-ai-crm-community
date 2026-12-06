@@ -1,0 +1,33 @@
+name: Role STI Check
+description: >-
+  roles.type is a domain attribute owned by the auth service, not an STI
+  discriminator: Role must disable inheritance or loading any role raises
+  SubclassNotFound.
+
+runs:
+  using: composite
+  steps:
+    - name: Role must always disable STI
+      shell: bash
+      run: |
+        set -uo pipefail
+        check() {  # $1 = role.rb
+          local model="$1"
+          [ -f "$model" ] \
+            || { echo "::error::$model not found — the Role model must exist and disable STI"; return 1; }
+          grep -qE 'self\.inheritance_column\s*=\s*:_type_disabled' "$model" \
+            || { echo "::error::$model: Role must disable STI (self.inheritance_column = :_type_disabled) — roles.type is a domain attribute, not an inheritance discriminator"; return 1; }
+        }
+        tmp="$(mktemp -d)"
+        # self-test: model WITHOUT the disable -> reject
+        printf 'class Role < ApplicationRecord\n  self.table_name = "roles"\nend\n' > "$tmp/role_bad.rb"
+        check "$tmp/role_bad.rb" && { echo "::error::self-test FAILED — did not reject an STI-active Role"; exit 1; }
+        # self-test: model WITH the disable -> accept
+        printf 'class Role < ApplicationRecord\n  self.inheritance_column = :_type_disabled\nend\n' > "$tmp/role_good.rb"
+        check "$tmp/role_good.rb" || { echo "::error::self-test FAILED — rejected a valid Role"; exit 1; }
+        # self-test: missing model -> reject (never pass vacuously)
+        check "$tmp/does_not_exist.rb" && { echo "::error::self-test FAILED — did not reject a missing Role model"; exit 1; }
+        echo "self-test OK"
+        # real check
+        check app/models/role.rb || exit 1
+        echo "OK: Role disables STI."

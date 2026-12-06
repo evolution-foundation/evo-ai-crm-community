@@ -6,7 +6,8 @@ require 'rails_helper'
 # future refactor breaks that wiring (or production eager_load), it fails here
 # instead of only at deploy time.
 RSpec.describe 'EvoFlow::EVENT_NAMES' do
-  it 'is a frozen Array<String> of exactly the 22 events (AC6 + EVO-1245 backfill extension + custom sentinel)' do
+  # Mirrors evo-flow's event-names.enum.ts.
+  it 'is a frozen Array<String> of exactly the 26 canonical events' do
     expect(EvoFlow::EVENT_NAMES).to be_frozen
     expect(EvoFlow::EVENT_NAMES).to all(be_a(String))
     expect(EvoFlow::EVENT_NAMES).to contain_exactly(
@@ -18,6 +19,8 @@ RSpec.describe 'EvoFlow::EVENT_NAMES' do
       'message.created', 'message.delivered', 'message.read', 'message.failed',
       'campaign.triggered', 'campaign.message.sent',
       'campaign.message.opened', 'campaign.message.clicked',
+      'pipeline.stage_changed', 'purchase.approved',
+      'scheduled_action.executed', 'scheduled_action.failed',
       'custom'
     )
   end

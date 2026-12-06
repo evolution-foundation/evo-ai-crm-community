@@ -420,6 +420,143 @@ RSpec.describe 'Api::V1::ContactsController', type: :request do
   end
 end
 
+RSpec.describe 'GET /api/v1/contacts listing', type: :request do
+  let(:user) { User.create!(email: "contacts-list-#{SecureRandom.hex(4)}@example.com", name: 'Test User') }
+  let(:headers) { { 'X-Service-Token' => 'spec-service-token' } }
+  let(:inbox_a) { Inbox.create!(name: 'Inbox A', channel: Channel::Api.create!) }
+  let(:inbox_b) { Inbox.create!(name: 'Inbox B', channel: Channel::Api.create!) }
+
+  before do
+    ENV['EVOAI_CRM_API_TOKEN'] = 'spec-service-token'
+    Current.user = user
+    Rails.cache.clear
+  end
+
+  after do
+    ENV.delete('EVOAI_CRM_API_TOKEN')
+    Current.reset
+  end
+
+  def json_response
+    JSON.parse(response.body)
+  end
+
+  def add_to_inboxes(contact, *inboxes)
+    inboxes.each { |inbox| ContactInbox.create!(contact: contact, inbox: inbox, source_id: SecureRandom.hex(8)) }
+  end
+
+  context 'when a contact belongs to two inboxes' do
+    let!(:multi_inbox) { Contact.create!(name: 'Multi Inbox', email: "multi-#{SecureRandom.hex(4)}@example.com") }
+    let!(:unnamed_multi_inbox) { Contact.create!(name: '') }
+    let!(:single) { Contact.create!(name: 'Single', email: "single-#{SecureRandom.hex(4)}@example.com") }
+
+    before do
+      add_to_inboxes(multi_inbox, inbox_a, inbox_b)
+      add_to_inboxes(unnamed_multi_inbox, inbox_a, inbox_b)
+    end
+
+    it 'lists each contact once and counts contacts in meta total' do
+      get '/api/v1/contacts', headers: headers
+
+      expect(response).to have_http_status(:ok)
+      ids = json_response['data'].map { |c| c['id'] }
+      expect(ids).to contain_exactly(multi_inbox.id, unnamed_multi_inbox.id, single.id)
+      expect(json_response.dig('meta', 'pagination', 'total')).to eq(3)
+    end
+
+    it 'returns each match once when searching' do
+      get '/api/v1/contacts/search', params: { q: 'Multi Inbox' }, headers: headers
+
+      expect(response).to have_http_status(:ok)
+      expect(json_response['data'].map { |c| c['id'] }).to eq([multi_inbox.id])
+      expect(json_response.dig('meta', 'pagination', 'total')).to eq(1)
+    end
+  end
+
+  it 'paginates without repeating or skipping contacts when sort values tie' do
+    contacts = Array.new(7) { |i| Contact.create!(name: 'Same Name', email: "tie-#{i}-#{SecureRandom.hex(4)}@example.com") }
+    contacts.first(3).each { |contact| add_to_inboxes(contact, inbox_a, inbox_b) }
+
+    seen = (1..4).flat_map do |page|
+      get '/api/v1/contacts', params: { sort: 'name', page: page, per_page: 2 }, headers: headers
+      json_response['data'].map { |c| c['id'] }
+    end
+
+    expect(seen).to eq(contacts.map(&:id).sort)
+  end
+
+  describe 'loading only the requested page' do
+    let!(:contacts) do
+      Array.new(5) do |i|
+        Contact.create!(name: "Paged #{i}", email: "paged-#{i}-#{SecureRandom.hex(4)}@example.com").tap do |contact|
+          contact.update!(label_list: ['vip'])
+          add_to_inboxes(contact, inbox_a)
+        end
+      end
+    end
+    let(:page_ids) { contacts.map(&:id).sort.first(2) }
+    let(:off_page_ids) { contacts.map(&:id) - page_ids }
+
+    before do
+      allow(OnlineStatusTracker).to receive(:get_available_contact_ids).and_return(contacts.map(&:id))
+    end
+
+    def capture_queries(&)
+      queries = []
+      callback = lambda do |*, payload|
+        next if payload[:name] == 'SCHEMA' || payload[:cached]
+
+        binds = payload[:type_casted_binds]
+        binds = binds.call if binds.respond_to?(:call)
+        queries << { sql: payload[:sql], binds: Array(binds).map(&:to_s) }
+      end
+      ActiveSupport::Notifications.subscribed(callback, 'sql.active_record', &)
+      queries
+    end
+
+    def request_page(action)
+      page = { page: 1, per_page: 2 }
+      case action
+      when :index then get '/api/v1/contacts', params: page, headers: headers
+      when :search then get '/api/v1/contacts/search', params: page.merge(q: 'Paged'), headers: headers
+      when :active then get '/api/v1/contacts/active', params: page, headers: headers
+      when :filter
+        payload = [{ attribute_key: 'name', filter_operator: 'contains', values: ['Paged'], query_operator: nil }]
+        post '/api/v1/contacts/filter', params: page.merge(payload: payload), headers: headers, as: :json
+      end
+    end
+
+    %i[index search active filter].each do |action|
+      it "limits every contacts row query and preloads only the page on #{action}" do
+        queries = capture_queries { request_page(action) }
+
+        expect(response).to have_http_status(:ok)
+        expect(json_response['data'].map { |c| c['id'] }).to eq(page_ids)
+        expect(json_response.dig('meta', 'pagination', 'total')).to eq(5)
+
+        # Any read of contacts rows, pluck/ids included; the paren-free select list leaves COUNT(*) out.
+        contact_rows = queries.select { |q| q[:sql].match?(/\ASELECT [^()]*? FROM "contacts"/) }
+        expect(contact_rows).not_to be_empty
+        expect(contact_rows).to all(satisfy { |q| q[:sql].include?('LIMIT') })
+
+        preloads = queries.reject { |q| q[:sql].match?(/\ASELECT (COUNT\(\*\)|"contacts"\.\*) FROM "contacts"/) }
+        expect(preloads).to all(satisfy { |q| off_page_ids.none? { |id| q[:sql].include?(id) || q[:binds].include?(id) } })
+        expect(queries.map { |q| q[:sql] }).to all(satisfy { |sql| !sql.match?(/FROM "(conversations|pipeline_items)"/) })
+      end
+    end
+
+    it 'serializes the page without a query per contact' do
+      queries = capture_queries { get '/api/v1/contacts', params: { page: 1, per_page: 5 }, headers: headers }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_response['data'].size).to eq(5)
+      per_table = queries.filter_map { |q| q[:sql][/\ASELECT .*? FROM "(taggings|contact_inboxes|inboxes|active_storage_attachments)"/, 1] }.tally
+      expect(per_table.keys).to include('taggings', 'contact_inboxes', 'inboxes')
+      expect(per_table.values).to all(eq(1))
+    end
+  end
+end
+
 RSpec.describe 'GET /api/v1/contacts/companies_list', type: :request do
   let(:user) { User.create!(email: "companies-list-#{SecureRandom.hex(4)}@example.com", name: 'Test User') }
   let(:headers) { { 'X-Service-Token' => 'spec-service-token' } }

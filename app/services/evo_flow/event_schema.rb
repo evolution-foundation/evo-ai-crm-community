@@ -4,14 +4,15 @@ module EvoFlow
   # The three mirrors are kept in sync by convention; an automated CI sync
   # gate is tracked as a follow-up (no enforcement at the moment).
   #
-  # Categories: contact | conversation | message | campaign | custom.
+  # Categories: contact | conversation | message | campaign | purchase |
+  # scheduled_action | custom.
   # FieldType (TS): string | number | boolean | date | uuid | object
   # In Ruby, the validator (EvoFlow::SchemaValidator) maps each type to a
   # concrete predicate — see schema_validator.rb.
   #
   # Wrapped in a class (rather than a top-level EVENT_SCHEMA constant) so
   # Zeitwerk's expected_definition check passes for this file's path.
-  class EventSchema
+  class EventSchema # rubocop:disable Metrics/ClassLength -- a data table, one entry per event
     def self.fetch(event_name)
       DEFINITIONS[event_name]
     end
@@ -185,6 +186,29 @@ module EvoFlow
         conversation_id: :uuid,
         contact_id: :uuid
       }
+    },
+    # CRM-316: purchase webhook capture, with the contact the CRM resolved — a
+    # journey starts on it, a segment filters its product/amount.
+    'purchase.approved' => {
+      category: :purchase,
+      required: {
+        provider: :string, purchase_id: :string, pipeline_id: :uuid, pipeline_item_id: :uuid, source: :string
+      },
+      optional: {
+        product: :string, amount: :number, currency: :string, platform_event: :string,
+        outcome: :string, new_contact: :boolean, contact_id: :uuid,
+        pipeline_name: :string, pipeline_stage_id: :uuid, pipeline_stage_name: :string
+      }
+    },
+    'scheduled_action.executed' => {
+      category: :scheduled_action,
+      required: { scheduled_action_id: :uuid, action_type: :string, scheduled_for: :date, source: :string },
+      optional: { conversation_id: :uuid, executed_at: :date }
+    },
+    'scheduled_action.failed' => {
+      category: :scheduled_action,
+      required: { scheduled_action_id: :uuid, action_type: :string, scheduled_for: :date, source: :string },
+      optional: { conversation_id: :uuid, error_message: :string, retry_count: :number, will_retry: :boolean }
     },
     'custom' => {
       category: :custom,

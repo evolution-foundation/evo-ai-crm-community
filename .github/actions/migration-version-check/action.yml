@@ -1,0 +1,26 @@
+name: Migration Version Check
+description: >-
+  auth and evo-ai-crm-community share one schema_migrations table, so a reused
+  version makes Rails skip the second app's migration. Each app owns half of the
+  version space: auth = ODD, CRM = EVEN. Migrations before the cutoff are
+  grandfathered.
+
+runs:
+  using: composite
+  steps:
+    - name: CRM migrations use even versions
+      shell: bash
+      run: |
+        set -euo pipefail
+        cutoff=20260713000000
+        # `|| true`: grep exits 1 when db/migrate has no 14-digit file, which
+        # under `pipefail` would abort the step instead of passing.
+        bad="$(ls db/migrate 2>/dev/null | grep -oE '^[0-9]{14}' \
+               | awk -v c="$cutoff" '$1>=c { if (substr($0,14,1)%2==1) print $0 }' || true)"
+        if [ -n "$bad" ]; then
+          echo "::error::CRM owns EVEN migration versions (auth owns ODD). ODD versions >= $cutoff:"
+          echo "$bad" | sed 's/^/  /'
+          echo "Fix: bump the migration timestamp by 1 second so its version is even."
+          exit 1
+        fi
+        echo "OK: no ODD migration >= $cutoff."
