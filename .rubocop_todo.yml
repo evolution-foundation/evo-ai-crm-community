@@ -1055,11 +1055,12 @@ Metrics/BlockLength:
     - 'lib/tasks/labels_cleanup.rake'
     - 'lib/tasks/scylla.rake'
 
-# Offense count: 7
+# Offense count: 8
 # Configuration parameters: CountBlocks, CountModifierForms, Max.
 Metrics/BlockNesting:
   Exclude:
     - 'app/controllers/api/v1/evolution_go/authorizations_controller.rb'
+    - 'app/controllers/api/v1/inboxes_controller.rb'
     - 'app/controllers/webhooks/gmail_controller.rb'
     - 'app/listeners/agent_bot_listener.rb'
     - 'app/middleware/facebook_webhook_logger.rb'
@@ -1526,7 +1527,7 @@ Metrics/ParameterLists:
     - 'lib/evolution_hub/client.rb'
     - 'spec/services/pipelines/stage_inactivity_actions_service_spec.rb'
 
-# Offense count: 240
+# Offense count: 242
 # Configuration parameters: AllowedMethods, AllowedPatterns, Max.
 Metrics/PerceivedComplexity:
   Exclude:
@@ -1539,6 +1540,7 @@ Metrics/PerceivedComplexity:
     - 'app/controllers/api/v1/canned_responses_controller.rb'
     - 'app/controllers/api/v1/conversations_controller.rb'
     - 'app/controllers/api/v1/crm_forms_controller.rb'
+    - 'app/controllers/api/v1/evo_flow/journeys_controller.rb'
     - 'app/controllers/api/v1/evolution/authorizations_controller.rb'
     - 'app/controllers/api/v1/evolution/instances_controller.rb'
     - 'app/controllers/api/v1/evolution_go/authorizations_controller.rb'
@@ -1558,6 +1560,7 @@ Metrics/PerceivedComplexity:
     - 'app/controllers/api/v1/zapi/qrcodes_controller.rb'
     - 'app/controllers/api/v1/zapi/settings_controller.rb'
     - 'app/controllers/concerns/api_response_helper.rb'
+    - 'app/controllers/concerns/evo_auth_concern.rb'
     - 'app/controllers/concerns/evo_flow_proxy.rb'
     - 'app/controllers/concerns/website_token_helper.rb'
     - 'app/controllers/oauth_authorization_controller.rb'
@@ -1756,6 +1759,11 @@ Performance/MapCompact:
 Performance/RedundantBlockCall:
   Exclude:
     - 'app/models/scheduled_action_execution_log.rb'
+
+# Offense count: 1
+Performance/RedundantEqualityComparisonBlock:
+  Exclude:
+    - 'app/controllers/api/v1/evo_flow/journeys_controller.rb'
 
 # Offense count: 1
 # This cop supports unsafe autocorrection (--autocorrect-all).
@@ -2957,7 +2965,7 @@ Style/MethodCallWithoutArgsParentheses:
   Exclude:
     - 'config/initializers/oj.rb'
 
-# Offense count: 33
+# Offense count: 34
 # This cop supports unsafe autocorrection (--autocorrect-all).
 # Configuration parameters: EnforcedStyle, Autocorrect.
 # SupportedStyles: module_function, extend_self, forbidden
@@ -2976,6 +2984,7 @@ Style/ModuleFunction:
     - 'app/serializers/custom_filter_serializer.rb'
     - 'app/serializers/dashboard_app_serializer.rb'
     - 'app/serializers/facebook_comment_moderation_serializer.rb'
+    - 'app/serializers/inbox_serializer.rb'
     - 'app/serializers/installation_config_serializer.rb'
     - 'app/serializers/integration_app_serializer.rb'
     - 'app/serializers/integration_hook_serializer.rb'
@@ -3135,6 +3144,11 @@ Style/RedundantBegin:
     - 'config/initializers/mailer.rb'
     - 'lib/integrations/hubspot/processor_service.rb'
     - 'lib/tasks/scylla.rake'
+
+# Offense count: 1
+Style/RedundantCondition:
+  Exclude:
+    - 'app/controllers/concerns/evo_auth_concern.rb'
 
 # Offense count: 3
 # This cop supports safe autocorrection (--autocorrect).
