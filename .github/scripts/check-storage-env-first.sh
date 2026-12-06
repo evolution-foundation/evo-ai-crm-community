@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# EVO-2095 — storage service + credentials must resolve from the ENV, never from
+# Storage service + credentials must resolve from the ENV, never from
 # the DB (GlobalConfigService.load, which is DB-over-ENV). Reading the DB during
 # boot config also fires the active_storage_blob load hook before the service is
 # assigned, freezing it as DiskService in some processes -> attachments land on
@@ -48,6 +48,6 @@ elif ! printf '%s' "$first" | sed 's/GlobalConfigService\.load(.*//' | grep -qE 
 fi
 
 if [ "$fail" -eq 0 ]; then
-  echo "OK: storage service + credentials resolve ENV-first (EVO-2095)."
+  echo "OK: storage service + credentials resolve ENV-first."
 fi
 exit "$fail"
