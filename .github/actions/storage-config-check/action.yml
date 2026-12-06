@@ -31,6 +31,6 @@ runs:
         fi
         echo "self-test OK: rejects DB-first (boot config, credentials and dynamic resolver), accepts ENV-first"
 
-    - name: Check storage config resolves ENV-first (EVO-2095)
+    - name: Check storage config resolves ENV-first
       shell: bash
       run: bash .github/scripts/check-storage-env-first.sh

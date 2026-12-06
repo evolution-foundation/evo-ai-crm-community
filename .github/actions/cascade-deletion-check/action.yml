@@ -69,7 +69,7 @@ runs:
           "$tmp/pair_schema.rb" "$tmp/pair_allow.txt" - -
 
         # 7. an allowlist entry must be backed by real cleanup code. A stale line cannot
-        #    vouch for a destroy_all someone deleted — that was the EVO-2186 failure mode.
+        #    vouch for a destroy_all someone deleted.
         printf 'add_foreign_key "ghost_tables", "conversations"\n' > "$tmp/ghost_schema.rb"
         printf 'ghost_tables conversations   # claims to be handled\n' > "$tmp/ghost_allow.txt"
         printf 'class ContactsController; end\n' > "$tmp/app/controllers/api/v1/contacts_controller.rb"
@@ -95,6 +95,6 @@ runs:
 
         echo "self-test OK (10 cases)"
 
-    - name: FK into the contact/conversation delete chain must be cascade or allowlisted (EVO-2187)
+    - name: FK into the contact/conversation delete chain must be cascade or allowlisted
       shell: bash
       run: bash .github/scripts/check-cascade-deletion-coverage.sh
