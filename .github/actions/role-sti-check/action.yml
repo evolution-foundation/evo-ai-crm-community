@@ -7,16 +7,16 @@ description: >-
 runs:
   using: composite
   steps:
-    - name: Role must always disable STI (EVO-2128)
+    - name: Role must always disable STI
       shell: bash
       run: |
         set -uo pipefail
         check() {  # $1 = role.rb
           local model="$1"
           [ -f "$model" ] \
-            || { echo "::error::$model not found — the Role model must exist and disable STI (EVO-2128)"; return 1; }
+            || { echo "::error::$model not found — the Role model must exist and disable STI"; return 1; }
           grep -qE 'self\.inheritance_column\s*=\s*:_type_disabled' "$model" \
-            || { echo "::error::$model: Role must disable STI (self.inheritance_column = :_type_disabled) — roles.type is a domain attribute, not an inheritance discriminator (EVO-2128)"; return 1; }
+            || { echo "::error::$model: Role must disable STI (self.inheritance_column = :_type_disabled) — roles.type is a domain attribute, not an inheritance discriminator"; return 1; }
         }
         tmp="$(mktemp -d)"
         # self-test: model WITHOUT the disable -> reject
@@ -30,4 +30,4 @@ runs:
         echo "self-test OK"
         # real check
         check app/models/role.rb || exit 1
-        echo "OK: Role disables STI (EVO-2128)."
+        echo "OK: Role disables STI."

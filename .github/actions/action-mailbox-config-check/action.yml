@@ -6,7 +6,7 @@ description: >-
 runs:
   using: composite
   steps:
-    - name: Check action_mailbox.ingress resolves from ENV (EVO-2096)
+    - name: Check action_mailbox.ingress resolves from ENV
       shell: bash
       run: |
         set -uo pipefail
@@ -60,4 +60,4 @@ runs:
         done
         [ "$seen" -eq 1 ] || { echo "::error::no config.action_mailbox.ingress assignment found in any known config file"; exit 1; }
         [ "$overall" -eq 0 ] || exit 1
-        echo "OK: action_mailbox.ingress resolves ENV-first everywhere (EVO-2096)."
+        echo "OK: action_mailbox.ingress resolves ENV-first everywhere."
