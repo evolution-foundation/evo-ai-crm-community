@@ -7,13 +7,18 @@ module BotRuntime
     # media sent".
     ATTACHMENT_PRELOAD = { attachments: { file_attachment: :blob } }.freeze
 
+    # Maximum characters of a quoted (in_reply_to) message forwarded as context.
+    MAX_QUOTED_CONTENT_LENGTH = 500
+
     # has_attachments defaults to true so a caller that omits it still looks for
     # media instead of silently skipping it.
-    def initialize(agent_bot, message, conversation, has_attachments: true)
+    def initialize(agent_bot, message, conversation, has_attachments: true, in_reply_to: nil, in_reply_to_external_id: nil)
       @agent_bot = agent_bot
       @message = message
       @conversation = conversation
       @has_attachments = has_attachments
+      @in_reply_to = in_reply_to
+      @in_reply_to_external_id = in_reply_to_external_id
     end
 
     def delegate
@@ -32,7 +37,7 @@ module BotRuntime
         conversation_id: @conversation.display_id,
         contact_id: stable_contact_id,
         message_id: @message.id.to_s,
-        message_content: @message.content.to_s,
+        message_content: build_message_content,
         attachments: build_attachments,
         api_key: AgentBots::CredentialResolution.api_key_for(@agent_bot).to_s,
         outgoing_url: @agent_bot.outgoing_url.to_s,
@@ -40,6 +45,44 @@ module BotRuntime
         postback_url: build_postback_url,
         metadata: build_metadata
       }
+    end
+
+    # When the customer replies to (quotes) an earlier WhatsApp message, include
+    # the quoted message text so the AI agent has full context (e.g. a tracking
+    # code or order number shared days earlier). Private notes are never exposed.
+    def build_message_content
+      base_content = @message.content.to_s
+      quoted_text = resolve_quoted_message_content
+      return base_content if quoted_text.blank?
+
+      prefix = "[Respondendo à mensagem anterior: \"#{quoted_text}\"]"
+      base_content.present? ? "#{prefix}\n#{base_content}" : prefix
+    end
+
+    def resolve_quoted_message_content
+      return nil if @in_reply_to.blank? && @in_reply_to_external_id.blank?
+
+      quoted = find_quoted_message
+      return nil if quoted.nil? || quoted.private?
+
+      text = quoted.content.to_s.strip
+      return nil if text.blank?
+
+      text.truncate(MAX_QUOTED_CONTENT_LENGTH)
+    rescue StandardError => e
+      log_attachment_failure('resolve_quoted_message_content', e)
+      nil
+    end
+
+    def find_quoted_message
+      if @in_reply_to.present?
+        msg = @conversation.messages.find_by(id: @in_reply_to)
+        return msg if msg
+      end
+
+      return @conversation.messages.find_by(source_id: @in_reply_to_external_id) if @in_reply_to_external_id.present?
+
+      nil
     end
 
     # EVO-2179: forward incoming media (image/audio/…) so the bot_runtime can pass

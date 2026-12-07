@@ -540,10 +540,19 @@ class AgentBotListener < BaseListener
     return unless conversation
 
     message = create_message_from_payload(payload, conversation)
+    content_attrs = payload[:content_attributes] || payload['content_attributes'] || {}
+    in_reply_to = content_attrs[:in_reply_to] || content_attrs['in_reply_to']
+    in_reply_to_external_id = content_attrs[:in_reply_to_external_id] || content_attrs['in_reply_to_external_id']
+
     # webhook_data only sets :attachments when the record has them, so this saves
     # the service a query on text-only messages.
     BotRuntime::DelegationService.new(
-      agent_bot, message, conversation, has_attachments: payload[:attachments].present?
+      agent_bot,
+      message,
+      conversation,
+      has_attachments: payload[:attachments].present?,
+      in_reply_to: in_reply_to,
+      in_reply_to_external_id: in_reply_to_external_id
     ).delegate
 
     Rails.logger.info "[BotRuntime] Delegated message to Bot Runtime: " \
