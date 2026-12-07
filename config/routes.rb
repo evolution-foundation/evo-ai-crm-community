@@ -181,6 +181,7 @@ Rails.application.routes.draw do
 
       get 'procedures/public/:token', to: 'procedures#public_show'
       resources :procedures, only: [:index, :show, :create, :update, :destroy], controller: 'procedures' do
+        post :inline_image, on: :collection
         post :publish, on: :member
         post :archive, on: :member
         post :send_to_conversation, on: :member

@@ -17,6 +17,9 @@ class Api::V1::ProceduresController < Api::V1::BaseController
   before_action :fetch_procedure, only: [:show, :update, :destroy, :publish, :archive, :send_to_conversation]
 
   MAX_ATTACHMENT_BYTES = 40.megabytes
+  MAX_INLINE_IMAGE_BYTES = 10.megabytes
+  # SVG fica de fora: servido pelo proprio dominio, pode carregar script (XSS).
+  INLINE_IMAGE_TYPES = %w[image/png image/jpeg image/gif image/webp].freeze
   UUID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i.freeze
   ARRAY_PAYLOAD_FIELDS = %w[tags content_blocks visibility targets].freeze
   HASH_PAYLOAD_FIELDS = %w[metadata].freeze
@@ -106,6 +109,56 @@ class Api::V1::ProceduresController < Api::V1::BaseController
     )
   rescue ActiveRecord::RecordInvalid => e
     validation_error(e.record)
+  end
+
+  # Recebe uma imagem colada/arrastada no editor e devolve uma URL permanente
+  # para ser usada num bloco `image`. O blob nao fica vinculado ao procedimento
+  # (a referencia vive em content_blocks), por isso a imagem e salva antes do
+  # procedimento existir.
+  def inline_image
+    return render_permission_denied unless can_edit_procedures?
+
+    file = params[:file]
+    unless file.respond_to?(:read) && file.respond_to?(:size)
+      return error_response(ApiErrorCodes::VALIDATION_ERROR, 'file is required', status: :unprocessable_entity)
+    end
+
+    if file.size > MAX_INLINE_IMAGE_BYTES
+      return error_response(
+        ApiErrorCodes::VALIDATION_ERROR,
+        "Image exceeds the maximum allowed size (#{MAX_INLINE_IMAGE_BYTES / 1.megabyte} MB)",
+        status: :unprocessable_entity
+      )
+    end
+
+    # Confia nos bytes, nao no Content-Type enviado pelo cliente.
+    io = file.respond_to?(:tempfile) ? file.tempfile : file
+    content_type = Marcel::MimeType.for(io)
+    io.rewind if io.respond_to?(:rewind)
+    unless INLINE_IMAGE_TYPES.include?(content_type)
+      return error_response(
+        ApiErrorCodes::VALIDATION_ERROR,
+        'Only PNG, JPEG, GIF or WEBP images are allowed',
+        status: :unprocessable_entity
+      )
+    end
+
+    blob = ActiveStorage::Blob.create_and_upload!(
+      io: io,
+      filename: inline_image_filename(file, content_type),
+      content_type: content_type
+    )
+
+    success_response(
+      data: {
+        url: Rails.application.routes.url_helpers.url_for(blob),
+        signed_id: blob.signed_id,
+        filename: blob.filename.to_s,
+        byte_size: blob.byte_size
+      },
+      message: 'Image uploaded successfully',
+      status: :created
+    )
   end
 
   def destroy
@@ -287,6 +340,21 @@ class Api::V1::ProceduresController < Api::V1::BaseController
     Current.service_authenticated == true ||
       current_user&.administrator? ||
       can_perform_action?('procedures', 'manage_visibility')
+  end
+
+  def can_edit_procedures?
+    Current.service_authenticated == true ||
+      current_user&.administrator? ||
+      can_perform_action?('procedures', 'create') ||
+      can_perform_action?('procedures', 'update')
+  end
+
+  def inline_image_filename(file, content_type)
+    original = file.respond_to?(:original_filename) ? file.original_filename.to_s : ''
+    return original if original.present? && original != 'blob'
+
+    extension = content_type.split('/').last.sub('jpeg', 'jpg')
+    "imagem-#{Time.current.strftime('%Y%m%d-%H%M%S')}.#{extension}"
   end
 
   def can_share_public_link?
