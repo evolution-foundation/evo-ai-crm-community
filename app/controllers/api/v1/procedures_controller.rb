@@ -26,10 +26,11 @@ class Api::V1::ProceduresController < Api::V1::BaseController
   BLOCK_TYPES = %w[heading paragraph checklist image video file link button].freeze
 
   def index
-    @procedures = procedures_scope
-                  .includes(:procedure_visibilities, :procedure_targets, attachments: { file_attachment: :blob })
-                  .search(params[:search])
-                  .order(updated_at: :desc)
+    @procedures = filter_by_category(
+      procedures_scope
+        .includes(:procedure_category, :procedure_visibilities, :procedure_targets, attachments: { file_attachment: :blob })
+        .search(params[:search])
+    ).order(updated_at: :desc)
 
     apply_pagination
 
@@ -50,7 +51,7 @@ class Api::V1::ProceduresController < Api::V1::BaseController
   def public_show
     procedure = Procedure
                 .published
-                .includes(:procedure_visibilities, attachments: { file_attachment: :blob })
+                .includes(:procedure_category, :procedure_visibilities, attachments: { file_attachment: :blob })
                 .find_by(public_token: params[:token])
 
     unless procedure&.procedure_visibilities&.any? { |visibility| visibility.scope_type == 'public_link' }
@@ -258,11 +259,36 @@ class Api::V1::ProceduresController < Api::V1::BaseController
 
   def procedure_attributes
     payload = procedure_payload
-    attributes = payload.slice('title', 'description', 'category', 'usage_mode')
+    attributes = payload.slice('title', 'description', 'usage_mode')
     attributes['tags'] = normalize_json_array(payload['tags']) if payload.key?('tags')
     attributes['content_blocks'] = normalize_json_array(payload['content_blocks']) if payload.key?('content_blocks')
     attributes['metadata'] = normalize_json_hash(payload['metadata']) if payload.key?('metadata')
-    attributes.compact
+    attributes = attributes.compact
+    # Depois do compact: category_id nil (sem categoria) precisa chegar ao update.
+    attributes['category_id'] = resolved_category_id if category_in_payload?
+    attributes
+  end
+
+  def category_in_payload?
+    procedure_payload.key?('category_id') || procedure_payload.key?('category')
+  end
+
+  # `category_id` e o formato atual; `category` (texto) vem de clientes antigos e
+  # e resolvido para a categoria de mesmo nome, criada se ainda nao existir.
+  def resolved_category_id
+    return procedure_payload['category_id'].presence if procedure_payload.key?('category_id')
+
+    ProcedureCategory.resolve_by_name!(procedure_payload['category'])&.id
+  end
+
+  # ?category_id=<uuid> filtra pela categoria; ?category_id=none, sem categoria.
+  def filter_by_category(scope)
+    category_id = params[:category_id].to_s
+    return scope if category_id.blank?
+    return scope.where(category_id: nil) if category_id == 'none'
+    return scope.none unless valid_uuid?(category_id)
+
+    scope.where(category_id: category_id)
   end
 
   def replace_visibility!
@@ -375,6 +401,7 @@ class Api::V1::ProceduresController < Api::V1::BaseController
     return true if invalid_visibility_payload?
     return true if invalid_targets_payload?
     return true if invalid_content_blocks_payload?
+    return true if invalid_category_payload?
 
     false
   end
@@ -448,6 +475,16 @@ class Api::V1::ProceduresController < Api::V1::BaseController
     end
 
     false
+  end
+
+  def invalid_category_payload?
+    return false unless procedure_payload.key?('category_id')
+
+    category_id = procedure_payload['category_id'].presence
+    return false if category_id.nil?
+    return false if valid_uuid?(category_id) && ProcedureCategory.exists?(id: category_id)
+
+    invalid_payload('category_id must reference an existing procedure category')
   end
 
   def normalized_visibility_payload

@@ -180,6 +180,9 @@ Rails.application.routes.draw do
       resources :canned_responses, only: [:index, :show, :create, :update, :destroy], controller: 'canned_responses'
 
       get 'procedures/public/:token', to: 'procedures#public_show'
+      resources :procedure_categories, only: [:index, :create, :update, :destroy] do
+        post :reorder, on: :collection
+      end
       resources :procedures, only: [:index, :show, :create, :update, :destroy], controller: 'procedures' do
         post :inline_image, on: :collection
         post :publish, on: :member

@@ -5,6 +5,7 @@
 #  id             :uuid             not null, primary key
 #  archived_at    :datetime
 #  category       :string
+#  category_id    :uuid
 #  content_blocks :jsonb            not null
 #  description    :text
 #  metadata       :jsonb            not null
@@ -22,6 +23,7 @@
 # Indexes
 #
 #  index_procedures_on_category      (category)
+#  index_procedures_on_category_id   (category_id)
 #  index_procedures_on_public_token  (public_token) UNIQUE WHERE (public_token IS NOT NULL)
 #  index_procedures_on_status        (status)
 #  index_procedures_on_usage_mode    (usage_mode)
@@ -31,6 +33,7 @@ class Procedure < ApplicationRecord
   has_many :procedure_targets, dependent: :destroy
   has_many :attachments, as: :attachable, dependent: :destroy
 
+  belongs_to :procedure_category, foreign_key: :category_id, inverse_of: :procedures, optional: true
   belongs_to :created_by, class_name: 'User', optional: true
   belongs_to :updated_by, class_name: 'User', optional: true
 
@@ -41,6 +44,9 @@ class Procedure < ApplicationRecord
   validates :description, length: { maximum: 2_000 }
   validates :category, length: { maximum: 120 }
   validate :content_blocks_is_array
+
+  # Mantem o texto `category` igual ao nome da categoria vinculada.
+  before_save :sync_category_name, if: :category_id_changed?
   validate :tags_is_array
 
   scope :active, -> { where.not(status: :archived) }
@@ -86,6 +92,10 @@ class Procedure < ApplicationRecord
   end
 
   private
+
+  def sync_category_name
+    self.category = procedure_category&.name
+  end
 
   def content_blocks_is_array
     errors.add(:content_blocks, 'must be an array') unless content_blocks.is_a?(Array)
