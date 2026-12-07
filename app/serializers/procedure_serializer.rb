@@ -8,7 +8,10 @@ module ProcedureSerializer
       id: procedure.id,
       title: procedure.title,
       description: procedure.description,
-      category: procedure.category,
+      # `category` (nome) continua para compatibilidade; `category_id` e o vinculo.
+      category: procedure.procedure_category&.name || procedure.category,
+      category_id: procedure.category_id,
+      category_color: procedure.procedure_category&.color,
       tags: procedure.tags || [],
       status: procedure.status,
       usage_mode: procedure.usage_mode,

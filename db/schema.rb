@@ -1015,6 +1015,17 @@ ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
     t.index ["name"], name: "index_pipelines_on_name", unique: true
   end
 
+  create_table "procedure_categories", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "color"
+    t.text "description"
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower((name)::text)", name: "idx_procedure_categories_unique_name", unique: true
+    t.index ["position"], name: "index_procedure_categories_on_position"
+  end
+
   create_table "procedure_targets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "procedure_id", null: false
     t.string "target_type", null: false
@@ -1054,7 +1065,9 @@ ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
     t.datetime "archived_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "category_id"
     t.index ["category"], name: "index_procedures_on_category"
+    t.index ["category_id"], name: "index_procedures_on_category_id"
     t.index ["public_token"], name: "index_procedures_on_public_token", unique: true, where: "(public_token IS NOT NULL)"
     t.index ["status"], name: "index_procedures_on_status"
     t.index ["usage_mode"], name: "index_procedures_on_usage_mode"
@@ -1462,6 +1475,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
   add_foreign_key "pipeline_teams", "teams"
   add_foreign_key "procedure_targets", "procedures"
   add_foreign_key "procedure_visibilities", "procedures"
+  add_foreign_key "procedures", "procedure_categories", column: "category_id", on_delete: :nullify
   add_foreign_key "product_variants", "products", on_delete: :cascade
   add_foreign_key "role_permissions_actions", "roles"
   add_foreign_key "scheduled_action_execution_logs", "scheduled_actions"

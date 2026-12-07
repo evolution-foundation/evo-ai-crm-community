@@ -79,6 +79,66 @@ RSpec.describe 'Api::V1::Procedures', type: :request do
     end
   end
 
+  describe 'procedure categories' do
+    let(:category) { ProcedureCategory.create!(name: 'Financeiro', color: '#1F7A5A') }
+
+    it 'links a procedure to a category by category_id' do
+      payload = procedure_payload
+      payload[:procedure].delete(:category)
+      payload[:procedure][:category_id] = category.id
+
+      post '/api/v1/procedures', params: payload, headers: headers, as: :json
+
+      expect(response).to have_http_status(:created)
+      data = json_response['data']
+      expect(data['category_id']).to eq(category.id)
+      expect(data['category']).to eq('Financeiro')
+      expect(data['category_color']).to eq('#1F7A5A')
+    end
+
+    it 'rejects a category_id that does not exist' do
+      payload = procedure_payload
+      payload[:procedure][:category_id] = SecureRandom.uuid
+
+      post '/api/v1/procedures', params: payload, headers: headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'resolves a legacy text category to an existing category ignoring case' do
+      category
+      payload = procedure_payload
+      payload[:procedure][:category] = '  financeiro '
+
+      post '/api/v1/procedures', params: payload, headers: headers, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(json_response.dig('data', 'category_id')).to eq(category.id)
+      expect(ProcedureCategory.count).to eq(1)
+    end
+
+    it 'clears the category when category_id is null' do
+      procedure = Procedure.create!(title: 'Boleto', category_id: category.id, content_blocks: [])
+
+      patch "/api/v1/procedures/#{procedure.id}", params: { procedure: { category_id: nil } },
+                                                  headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(procedure.reload).to have_attributes(category_id: nil, category: nil)
+    end
+
+    it 'filters the list by category and by no category' do
+      with_category = Procedure.create!(title: 'Boleto', category_id: category.id, content_blocks: [])
+      without_category = Procedure.create!(title: 'Senha', content_blocks: [])
+
+      get '/api/v1/procedures', params: { category_id: category.id }, headers: headers
+      expect(json_response['data'].map { |item| item['id'] }).to eq([with_category.id])
+
+      get '/api/v1/procedures', params: { category_id: 'none' }, headers: headers
+      expect(json_response['data'].map { |item| item['id'] }).to eq([without_category.id])
+    end
+  end
+
   describe 'POST /api/v1/procedures/inline_image' do
     let(:png) { fixture_file_upload('product_image.png', 'image/png') }
 
