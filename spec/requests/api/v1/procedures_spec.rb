@@ -79,6 +79,72 @@ RSpec.describe 'Api::V1::Procedures', type: :request do
     end
   end
 
+  describe 'POST /api/v1/procedures/inline_image' do
+    let(:png) { fixture_file_upload('product_image.png', 'image/png') }
+
+    it 'stores the image and returns a permanent url' do
+      expect do
+        post '/api/v1/procedures/inline_image', params: { file: png }, headers: headers
+      end.to change(ActiveStorage::Blob, :count).by(1)
+
+      expect(response).to have_http_status(:created)
+      data = json_response['data']
+      expect(data['url']).to include('/rails/active_storage/')
+      expect(data['signed_id']).to be_present
+      expect(ActiveStorage::Blob.last.content_type).to eq('image/png')
+    end
+
+    it 'detects the type from the bytes, not from the declared content type' do
+      fake = Rack::Test::UploadedFile.new(StringIO.new('<svg onload="alert(1)"></svg>'), 'image/png', original_filename: 'x.png')
+
+      post '/api/v1/procedures/inline_image', params: { file: fake }, headers: headers
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'requires a file' do
+      post '/api/v1/procedures/inline_image', params: {}, headers: headers
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects images over the size limit' do
+      stub_const('Api::V1::ProceduresController::MAX_INLINE_IMAGE_BYTES', 10)
+
+      post '/api/v1/procedures/inline_image', params: { file: png }, headers: headers
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'allows users who can only update procedures' do
+      allow_any_instance_of(Api::BaseController).to receive(:authenticate_request!) do
+        Current.user = user
+        Current.evo_permission_cache ||= {}
+      end
+      allow_any_instance_of(Api::V1::ProceduresController).to receive(:has_user_permission?) do |_controller, _user_id, permission|
+        permission == 'procedures.update'
+      end
+
+      post '/api/v1/procedures/inline_image', params: { file: png }
+
+      expect(response).to have_http_status(:created)
+    end
+
+    it 'denies users who cannot create or update procedures' do
+      allow_any_instance_of(Api::BaseController).to receive(:authenticate_request!) do
+        Current.user = user
+        Current.evo_permission_cache ||= {}
+      end
+      allow_any_instance_of(Api::V1::ProceduresController).to receive(:has_user_permission?) do |_controller, _user_id, permission|
+        permission == 'procedures.read'
+      end
+
+      post '/api/v1/procedures/inline_image', params: { file: png }
+
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
   describe 'GET /api/v1/procedures' do
     it 'searches and paginates active procedures' do
       procedure = Procedure.create!(
