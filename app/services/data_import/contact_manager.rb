@@ -65,10 +65,14 @@ class DataImport::ContactManager
   # means find_contact_by_phone_number can miss an existing row whose phone was
   # already normalized on a previous save (e.g. BR's nono digito), creating a
   # duplicate contact instead of matching/merging into the existing one.
+  # Stored as informed, like Contact itself since v1.2.0 (no digit removed); the
+  # equivalent forms (BR 9th digit, MX/AR extra digit) match in
+  # Contact.from_phone_number, so a re-import does not duplicate the contact.
   def format_phone_number(phone_number)
     return unless phone_number.present?
 
-    Whatsapp::PhoneNumberNormalizer.to_e164(phone_number)
+    cleaned = phone_number.to_s.gsub(/\D/, '')
+    cleaned.start_with?('+') ? cleaned : "+#{cleaned}"
   end
 
   def sanitize_tax_id(tax_id)

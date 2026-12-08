@@ -266,7 +266,6 @@ RSpec.describe Whatsapp::IncomingMessageBaseService do
     let(:open_conversation) { instance_double(Conversation, id: 101, contact_id: 42, contact: contact, additional_attributes: {}) }
 
     before do
-      allow(inbox).to receive(:account_id).and_return(1)
       allow(inbox).to receive(:id).and_return(55)
       allow(inbox).to receive(:name).and_return('WhatsApp Vendas')
       allow(inbox).to receive(:lock_to_single_conversation).and_return(false)

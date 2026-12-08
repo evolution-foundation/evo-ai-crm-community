@@ -17,7 +17,7 @@ RSpec.describe ContactInboxWithContactBuilder do
 
   let!(:inbox) { Inbox.create!(channel: channel, name: "Evo Go #{SecureRandom.hex(3)}") }
 
-  def build(source_id, name: 'Ivone')
+  def build_contact_inbox(source_id, name: 'Ivone')
     described_class.new(
       source_id: source_id,
       inbox: inbox,
@@ -26,20 +26,20 @@ RSpec.describe ContactInboxWithContactBuilder do
   end
 
   it 'reuses the ContactInbox stored with "+" when the same phone arrives without it' do
-    first = build(:'+553185298974')
+    first = build_contact_inbox('+553185298974')
 
-    expect { @again = build(:'553185298974') }.not_to change(ContactInbox, :count)
+    expect { @again = build_contact_inbox('553185298974') }.not_to change(ContactInbox, :count)
     expect(@again.id).to eq(first.id)
   end
 
   it 'stores a new phone source_id as digits only' do
-    contact_inbox = build(:'+553185298974')
+    contact_inbox = build_contact_inbox('+553185298974')
 
     expect(contact_inbox.source_id).to eq('553185298974')
   end
 
   it 'keeps a LID source_id untouched' do
-    contact_inbox = build(:'80401804615788@lid', name: 'Ivone LID')
+    contact_inbox = build_contact_inbox('80401804615788@lid', name: 'Ivone LID')
 
     expect(contact_inbox.source_id).to eq('80401804615788@lid')
   end

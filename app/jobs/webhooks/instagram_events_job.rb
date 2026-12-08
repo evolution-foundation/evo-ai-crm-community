@@ -53,16 +53,27 @@ class Webhooks::InstagramEventsJob < MutexApplicationJob
 
   # Comments arrive as entry[].changes[] with field 'comments' (not in messaging[]).
   def comment_event?(entry)
-    Array(entry[:changes]).any? { |change| change.with_indifferent_access[:field] == 'comments' }
+    comment_changes(entry).any?
   end
 
   def process_comments(entry)
-    Array(entry[:changes]).each do |change|
-      change = change.with_indifferent_access
-      next unless change[:field] == 'comments'
-
+    comment_changes(entry).each do |change|
       Rails.logger.info("Instagram Events Job: Processing comment #{change.dig(:value, :id)} for ig_account #{entry[:id]}")
       ::Instagram::CommentCreator.new(ig_account_id: entry[:id], value: change[:value]).perform
+    end
+  end
+
+  # `changes` comes off the wire: only an object change whose field is 'comments' and whose
+  # value is an object is a comment; any other shape is skipped instead of raising.
+  def comment_changes(entry)
+    changes = entry[:changes]
+    return [] unless changes.is_a?(Array)
+
+    changes.filter_map do |change|
+      next unless change.is_a?(Hash)
+
+      change = change.with_indifferent_access
+      change if change[:field] == 'comments' && change[:value].is_a?(Hash)
     end
   end
 

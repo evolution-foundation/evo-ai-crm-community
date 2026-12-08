@@ -18,7 +18,7 @@ RSpec.describe Instagram::Messenger::SendOnInstagramService do
   let(:inbox) { instance_double(Inbox, id: 7, channel: channel) }
   let(:conversation) { instance_double(Conversation, contact: contact, inbox: inbox) }
   let(:message) do
-    instance_double(Message, conversation: conversation, content: 'Oi, tudo bem?', attachments: [], update!: true,
+    instance_double(Message, conversation: conversation, inbox: inbox, content: 'Oi, tudo bem?', attachments: [], update!: true,
                              sender: nil)
   end
   let(:status_update) { instance_double(Messages::StatusUpdateService, perform: true) }

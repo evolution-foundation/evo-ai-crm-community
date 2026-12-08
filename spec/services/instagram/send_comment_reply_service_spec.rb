@@ -7,7 +7,7 @@ RSpec.describe Instagram::SendCommentReplyService do
   let(:conversation) { Conversation.order(:created_at).last }
 
   let(:channel) do
-    ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token')
+    ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token', expires_at: 30.days.from_now)
     ch.save!(validate: false)
     ch
   end
