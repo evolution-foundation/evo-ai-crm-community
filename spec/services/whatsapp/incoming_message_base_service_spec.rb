@@ -315,7 +315,6 @@ RSpec.describe Whatsapp::IncomingMessageBaseService do
 
       service.send(:set_conversation)
       expect(service.instance_variable_get(:@conversation)).to eq(new_conv)
-      end
     end
   end
 

@@ -292,7 +292,6 @@ RSpec.describe Whatsapp::EvolutionGoHandlers::MessagesUpsert do
       it 'omits mentioned_jids' do
         expect(service.send(:message_content_attributes)).not_to have_key(:mentioned_jids)
       end
-      end
     end
   end
 
