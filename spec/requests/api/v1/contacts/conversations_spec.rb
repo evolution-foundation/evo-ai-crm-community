@@ -167,16 +167,18 @@ RSpec.describe 'Api::V1::Contacts::Conversations', type: :request do
     end
   end
 
-  context 'when the user cannot read the conversation inbox' do
+  # Fork Kaiabi: the contact's history is not filtered by inbox membership (see the
+  # controller); an agent who can read conversations sees every conversation of the contact.
+  context 'when the user is not a member of the conversation inbox' do
     let(:read_all) { false }
 
-    it 'leaves the conversation out' do
-      create_conversation
+    it 'still lists the conversation' do
+      conversation = create_conversation
 
       get "/api/v1/contacts/#{contact.id}/conversations", as: :json
 
       expect(response).to have_http_status(:ok)
-      expect(json_response['data']).to eq([])
+      expect(json_response['data'].map { |c| c['id'] }).to contain_exactly(conversation.id)
     end
   end
 end

@@ -501,6 +501,10 @@ module Whatsapp::EvolutionGoHandlers::MessagesUpsert
     attrs[:sender_name] = participant_push_name if group_message? && participant_push_name.present?
     attrs[:media_type] = evolution_go_media_type if evolution_go_media_type.present?
     attrs[:sent_from_device] = true unless incoming?
+    if group_message?
+      mentions = mentioned_jids
+      attrs[:mentioned_jids] = mentions if mentions.any?
+    end
     attrs
   end
 

@@ -16,11 +16,17 @@ module Dashboard
         parsed_until = parse_datetime(params[:until])
 
         if parsed_since.present? || parsed_until.present?
-          since_time = (parsed_since || DEFAULT_RANGE_DAYS.days.ago).beginning_of_day
-          until_time = (parsed_until || Time.current).end_of_day
-          if since_time > until_time
-            since_time, until_time = until_time.beginning_of_day, since_time.end_of_day
-          end
+          since_time = if unix_timestamp?(params[:since]) && parsed_since.present?
+                         parsed_since
+                       else
+                         (parsed_since || DEFAULT_RANGE_DAYS.days.ago).beginning_of_day
+                       end
+          until_time = if unix_timestamp?(params[:until]) && parsed_until.present?
+                         parsed_until
+                       else
+                         (parsed_until || Time.current).end_of_day
+                       end
+          since_time, until_time = until_time, since_time if since_time > until_time
           since_time..until_time
         else
           DEFAULT_RANGE_DAYS.days.ago.beginning_of_day..Time.current.end_of_day
@@ -156,10 +162,14 @@ module Dashboard
       params[:user_id].presence
     end
 
+    def unix_timestamp?(value)
+      value.present? && value.to_s.match?(/\A\d+\z/)
+    end
+
     def parse_datetime(value)
       return if value.blank?
 
-      if value.to_s.match?(/\A\d+\z/)
+      if unix_timestamp?(value)
         Time.zone.at(value.to_i)
       else
         Time.zone.parse(value.to_s)

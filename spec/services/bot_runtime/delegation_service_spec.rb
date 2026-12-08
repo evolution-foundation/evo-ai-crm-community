@@ -189,5 +189,60 @@ RSpec.describe BotRuntime::DelegationService do
 
       expect(service.send(:build_message_event)[:attachments]).to eq([])
     end
+
+    it 'prepends the quoted message text when in_reply_to points to a public message' do
+      quoted = instance_double(Message, content: 'Janaina: Código de rastreio: AP822383122BR', private?: false)
+      allow(messages_relation).to receive(:find_by).with(id: 'quoted-uuid').and_return(quoted)
+
+      reply_service = described_class.new(
+        agent_bot,
+        instance_double(Message, id: 43, content: 'Maria Aparecida Moreira'),
+        conversation,
+        has_attachments: false,
+        in_reply_to: 'quoted-uuid'
+      )
+
+      event = reply_service.send(:build_message_event)
+
+      expect(event[:message_content]).to eq(
+        "[Respondendo à mensagem anterior: \"Janaina: Código de rastreio: AP822383122BR\"]\nMaria Aparecida Moreira"
+      )
+    end
+
+    it 'falls back to in_reply_to_external_id (source_id) when in_reply_to is absent' do
+      quoted = instance_double(Message, content: 'Pedido 44825 enviado', private?: false)
+      allow(messages_relation).to receive(:find_by).with(source_id: 'wamid.abc123').and_return(quoted)
+
+      reply_service = described_class.new(
+        agent_bot,
+        instance_double(Message, id: 44, content: 'Como está esse?'),
+        conversation,
+        has_attachments: false,
+        in_reply_to_external_id: 'wamid.abc123'
+      )
+
+      event = reply_service.send(:build_message_event)
+
+      expect(event[:message_content]).to eq(
+        "[Respondendo à mensagem anterior: \"Pedido 44825 enviado\"]\nComo está esse?"
+      )
+    end
+
+    it 'never leaks private agent notes when quoted' do
+      private_note = instance_double(Message, content: 'Nota interna confidencial', private?: true)
+      allow(messages_relation).to receive(:find_by).with(id: 'priv-1').and_return(private_note)
+
+      reply_service = described_class.new(
+        agent_bot,
+        instance_double(Message, id: 45, content: 'Oi'),
+        conversation,
+        has_attachments: false,
+        in_reply_to: 'priv-1'
+      )
+
+      event = reply_service.send(:build_message_event)
+
+      expect(event[:message_content]).to eq('Oi')
+    end
   end
 end

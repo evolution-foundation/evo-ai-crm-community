@@ -728,6 +728,7 @@ Lint/NoReturnInBeginEndBlocks:
 Lint/NonAtomicFileOperation:
   Exclude:
     - 'app/services/messages/audio_transcription_service.rb'
+    - 'export_messages.rb'
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).
@@ -903,6 +904,7 @@ Metrics/AbcSize:
     - 'app/controllers/api/v1/pipeline_items_controller.rb'
     - 'app/controllers/api/v1/pipeline_stages_controller.rb'
     - 'app/controllers/api/v1/pipelines_controller.rb'
+    - 'app/controllers/api/v1/procedures_controller.rb'
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
     - 'app/controllers/api/v1/templates_controller.rb'
     - 'app/controllers/api/v1/webhooks/erp_controller.rb'
@@ -943,6 +945,7 @@ Metrics/AbcSize:
     - 'app/mailboxes/imap/imap_mailbox.rb'
     - 'app/mailers/application_mailer.rb'
     - 'app/middleware/facebook_webhook_logger.rb'
+    - 'app/models/attachment.rb'
     - 'app/models/automation_rule.rb'
     - 'app/models/channel/email.rb'
     - 'app/models/channel/instagram.rb'
@@ -963,6 +966,7 @@ Metrics/AbcSize:
     - 'app/serializers/notification_serializer.rb'
     - 'app/serializers/pipeline_item_serializer.rb'
     - 'app/serializers/pipeline_serializer.rb'
+    - 'app/serializers/procedure_serializer.rb'
     - 'app/serializers/scheduled_action_serializer.rb'
     - 'app/services/agent_bots/http_request_service.rb'
     - 'app/services/agent_bots/inactivity_actions_service.rb'
@@ -972,6 +976,7 @@ Metrics/AbcSize:
     - 'app/services/automation_rules/conditions_filter_service.rb'
     - 'app/services/automation_rules/conversation_action_handlers.rb'
     - 'app/services/automation_rules/flow_execution_service.rb'
+    - 'app/services/base/send_on_channel_service.rb'
     - 'app/services/crm/bms/api/base_client.rb'
     - 'app/services/crm/bms/api/contact_client.rb'
     - 'app/services/crm/bms/mappers/contact_mapper.rb'
@@ -996,6 +1001,7 @@ Metrics/AbcSize:
     - 'app/services/gmail/api_service.rb'
     - 'app/services/imap/base_fetch_email_service.rb'
     - 'app/services/instagram/base_message_text.rb'
+    - 'app/services/instagram/comment_creator.rb'
     - 'app/services/instagram/message_text.rb'
     - 'app/services/macros/execution_service.rb'
     - 'app/services/message_templates/template/csat_survey.rb'
@@ -1031,6 +1037,7 @@ Metrics/AbcSize:
     - 'db/migrate/20251210132544_remove_portal_system.rb'
     - 'db/migrate/20260223163321_migrate_existing_services_to_catalog.rb'
     - 'db/migrate/20260623110717_backfill_contact_custom_attribute_keys.rb'
+    - 'db/migrate/20260903000000_create_procedures.rb'
     - 'lib/integrations/facebook/comment_creator.rb'
     - 'lib/integrations/facebook/comment_remover.rb'
     - 'lib/integrations/hubspot/processor_service.rb'
@@ -1050,6 +1057,7 @@ Metrics/BlockLength:
     - 'config/initializers/mailer.rb'
     - 'db/migrate/20230426130150_init_schema.rb'
     - 'db/migrate/20260223163321_migrate_existing_services_to_catalog.rb'
+    - 'lib/tasks/analise_conversas.rake'
     - 'lib/tasks/auto_annotate_models.rake'
     - 'lib/tasks/evo_extension_points.rake'
     - 'lib/tasks/labels_cleanup.rake'
@@ -1082,6 +1090,7 @@ Metrics/ClassLength:
     - 'app/controllers/api/v1/pipeline_stages_controller.rb'
     - 'app/controllers/api/v1/pipeline_tasks_controller.rb'
     - 'app/controllers/api/v1/pipelines_controller.rb'
+    - 'app/controllers/api/v1/procedures_controller.rb'
     - 'app/controllers/api/v1/products_controller.rb'
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
     - 'app/controllers/api/v1/zapi/qrcodes_controller.rb'
@@ -1089,6 +1098,7 @@ Metrics/ClassLength:
     - 'app/controllers/oauth_controller.rb'
     - 'app/jobs/data_import_job.rb'
     - 'app/jobs/gmail/process_history_job.rb'
+    - 'app/jobs/webhooks/instagram_events_job.rb'
     - 'app/listeners/agent_bot_listener.rb'
     - 'app/listeners/automation_rule_listener.rb'
     - 'app/listeners/evo_flow/contact_events_listener.rb'
@@ -1097,6 +1107,7 @@ Metrics/ClassLength:
     - 'app/models/message_template.rb'
     - 'app/models/pipeline_item.rb'
     - 'app/models/pipeline_task.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/presenters/mail_presenter.rb'
     - 'app/services/agent_bots/http_request_service.rb'
     - 'app/services/agent_bots/inactivity_actions_service.rb'
@@ -1155,6 +1166,7 @@ Metrics/CyclomaticComplexity:
     - 'app/controllers/api/v1/pipeline_items_controller.rb'
     - 'app/controllers/api/v1/pipeline_stages_controller.rb'
     - 'app/controllers/api/v1/pipelines_controller.rb'
+    - 'app/controllers/api/v1/procedures_controller.rb'
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
     - 'app/controllers/api/v1/webhooks/erp_controller.rb'
     - 'app/controllers/api/v1/zapi/qrcodes_controller.rb'
@@ -1168,6 +1180,7 @@ Metrics/CyclomaticComplexity:
     - 'app/controllers/webhooks/bot_runtime_controller.rb'
     - 'app/controllers/webhooks/gmail_controller.rb'
     - 'app/finders/message_finder.rb'
+    - 'app/helpers/reporting_event_helper.rb'
     - 'app/jobs/avatar/avatar_from_url_job.rb'
     - 'app/jobs/crm/bms/custom_attribute_sync_job.rb'
     - 'app/jobs/crm/bms/label_sync_job.rb'
@@ -1196,11 +1209,14 @@ Metrics/CyclomaticComplexity:
     - 'app/models/facebook_comment_moderation.rb'
     - 'app/models/installation_config.rb'
     - 'app/models/integrations/app.rb'
+    - 'app/models/message.rb'
     - 'app/models/notification.rb'
     - 'app/models/pipeline.rb'
     - 'app/models/pipeline_item.rb'
     - 'app/models/pipeline_stage.rb'
+    - 'app/models/procedure.rb'
     - 'app/models/scheduled_action_execution_log.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/policies/inbox_policy.rb'
     - 'app/presenters/mail_presenter.rb'
     - 'app/serializers/agent_bot_serializer.rb'
@@ -1215,6 +1231,7 @@ Metrics/CyclomaticComplexity:
     - 'app/serializers/pipeline_serializer.rb'
     - 'app/serializers/pipeline_stage_serializer.rb'
     - 'app/serializers/pipeline_task_serializer.rb'
+    - 'app/serializers/procedure_serializer.rb'
     - 'app/serializers/scheduled_action_serializer.rb'
     - 'app/services/agent_bots/http_request_service.rb'
     - 'app/services/agent_bots/inactivity_actions_service.rb'
@@ -1229,6 +1246,7 @@ Metrics/CyclomaticComplexity:
     - 'app/services/automation_rules/conversation_action_handlers.rb'
     - 'app/services/automation_rules/flow_execution_service.rb'
     - 'app/services/automation_rules/message_action_handlers.rb'
+    - 'app/services/base/send_on_channel_service.rb'
     - 'app/services/config_test/evolution_hub_test_service.rb'
     - 'app/services/contacts/contactable_inboxes_service.rb'
     - 'app/services/conversations/message_window_service.rb'
@@ -1297,9 +1315,11 @@ Metrics/CyclomaticComplexity:
 # Configuration parameters: CountComments, Max, CountAsOne, AllowedMethods, AllowedPatterns.
 Metrics/MethodLength:
   Exclude:
+    - 'app/builders/contact_inbox_with_contact_builder.rb'
     - 'app/builders/messages/facebook/comment_builder.rb'
     - 'app/builders/messages/message_builder.rb'
     - 'app/controllers/api/base_controller.rb'
+    - 'app/controllers/api/v1/admin/ui_themes_controller.rb'
     - 'app/controllers/api/v1/agent_bots_controller.rb'
     - 'app/controllers/api/v1/ai_agents/products_controller.rb'
     - 'app/controllers/api/v1/auth_controller.rb'
@@ -1337,6 +1357,7 @@ Metrics/MethodLength:
     - 'app/controllers/api/v1/pipeline_stages_controller.rb'
     - 'app/controllers/api/v1/pipeline_tasks_controller.rb'
     - 'app/controllers/api/v1/pipelines_controller.rb'
+    - 'app/controllers/api/v1/procedures_controller.rb'
     - 'app/controllers/api/v1/products_controller.rb'
     - 'app/controllers/api/v1/scheduled_action_templates_controller.rb'
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
@@ -1392,6 +1413,7 @@ Metrics/MethodLength:
     - 'app/models/installation_config.rb'
     - 'app/models/pipeline_item.rb'
     - 'app/models/scheduled_action_execution_log.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/presenters/conversations/event_data_presenter.rb'
     - 'app/presenters/mail_presenter.rb'
     - 'app/serializers/agent_bot_serializer.rb'
@@ -1404,6 +1426,7 @@ Metrics/MethodLength:
     - 'app/serializers/notification_serializer.rb'
     - 'app/serializers/pipeline_item_serializer.rb'
     - 'app/serializers/pipeline_serializer.rb'
+    - 'app/serializers/procedure_serializer.rb'
     - 'app/serializers/scheduled_action_serializer.rb'
     - 'app/serializers/scheduled_action_template_serializer.rb'
     - 'app/services/agent_bots/http_request_service.rb'
@@ -1426,6 +1449,7 @@ Metrics/MethodLength:
     - 'app/services/crm/bms/processor_service.rb'
     - 'app/services/crm/hubspot/api/deal_client.rb'
     - 'app/services/dashboard/customer_dashboard_service.rb'
+    - 'app/services/dashboard/filters_builder.rb'
     - 'app/services/data_import/conversation_manager.rb'
     - 'app/services/dynamic_oauth_service.rb'
     - 'app/services/evo_ai_core_service.rb'
@@ -1482,12 +1506,16 @@ Metrics/MethodLength:
     - 'db/migrate/20260513150000_create_products.rb'
     - 'db/migrate/20260619120000_create_crm_forms.rb'
     - 'db/migrate/20260623110717_backfill_contact_custom_attribute_keys.rb'
+    - 'db/migrate/20260903000000_create_procedures.rb'
+    - 'db/migrate/20261203142000_create_ui_themes.rb'
+    - 'db/migrate/20261207120000_create_procedure_categories.rb'
     - 'lib/integrations/facebook/comment_creator.rb'
     - 'lib/integrations/facebook/comment_remover.rb'
     - 'lib/integrations/openai/global_processor_service.rb'
     - 'lib/integrations/openai_base_service.rb'
     - 'lib/mail/bms_provider.rb'
     - 'spec/presenters/conversations/event_data_presenter_spec.rb'
+    - 'spec/requests/api/v1/procedures_spec.rb'
     - 'spec/serializers/conversation_serializer_spec.rb'
 
 # Offense count: 16
@@ -1522,6 +1550,7 @@ Metrics/ParameterLists:
     - 'app/serializers/pipeline_item_serializer.rb'
     - 'app/serializers/pipeline_serializer.rb'
     - 'app/services/agent_bots/message_creator.rb'
+    - 'app/services/bot_runtime/delegation_service.rb'
     - 'app/services/whatsapp/providers/notificame_service.rb'
     - 'app/services/whatsapp/providers/zapi_service.rb'
     - 'lib/evolution_hub/client.rb'
@@ -1555,6 +1584,7 @@ Metrics/PerceivedComplexity:
     - 'app/controllers/api/v1/pipeline_items_controller.rb'
     - 'app/controllers/api/v1/pipeline_stages_controller.rb'
     - 'app/controllers/api/v1/pipelines_controller.rb'
+    - 'app/controllers/api/v1/procedures_controller.rb'
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
     - 'app/controllers/api/v1/webhooks/erp_controller.rb'
     - 'app/controllers/api/v1/zapi/qrcodes_controller.rb'
@@ -1568,6 +1598,7 @@ Metrics/PerceivedComplexity:
     - 'app/controllers/webhooks/bot_runtime_controller.rb'
     - 'app/controllers/webhooks/gmail_controller.rb'
     - 'app/finders/message_finder.rb'
+    - 'app/helpers/reporting_event_helper.rb'
     - 'app/jobs/data_import_job.rb'
     - 'app/jobs/facebook/moderation/generate_response_job.rb'
     - 'app/jobs/gmail/process_history_job.rb'
@@ -1588,11 +1619,14 @@ Metrics/PerceivedComplexity:
     - 'app/models/crm_form.rb'
     - 'app/models/facebook_comment_moderation.rb'
     - 'app/models/installation_config.rb'
+    - 'app/models/message.rb'
     - 'app/models/notification.rb'
     - 'app/models/pipeline.rb'
     - 'app/models/pipeline_item.rb'
     - 'app/models/pipeline_stage.rb'
+    - 'app/models/procedure.rb'
     - 'app/models/scheduled_action_execution_log.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/policies/inbox_policy.rb'
     - 'app/presenters/mail_presenter.rb'
     - 'app/serializers/agent_bot_serializer.rb'
@@ -1607,6 +1641,7 @@ Metrics/PerceivedComplexity:
     - 'app/serializers/pipeline_serializer.rb'
     - 'app/serializers/pipeline_stage_serializer.rb'
     - 'app/serializers/pipeline_task_serializer.rb'
+    - 'app/serializers/procedure_serializer.rb'
     - 'app/serializers/scheduled_action_serializer.rb'
     - 'app/services/agent_bots/http_request_service.rb'
     - 'app/services/agent_bots/inactivity_actions_service.rb'
@@ -1620,6 +1655,7 @@ Metrics/PerceivedComplexity:
     - 'app/services/automation_rules/conversation_action_handlers.rb'
     - 'app/services/automation_rules/flow_execution_service.rb'
     - 'app/services/automation_rules/message_action_handlers.rb'
+    - 'app/services/base/send_on_channel_service.rb'
     - 'app/services/conversations/message_window_service.rb'
     - 'app/services/crm/bms/mappers/contact_mapper.rb'
     - 'app/services/crm/bms/processor_service.rb'
@@ -1750,6 +1786,7 @@ Performance/MapCompact:
     - 'app/helpers/filters/filter_helper.rb'
     - 'app/presenters/mail_presenter.rb'
     - 'app/serializers/canned_response_serializer.rb'
+    - 'app/serializers/procedure_serializer.rb'
     - 'db/migrate/20260223163321_migrate_existing_services_to_catalog.rb'
     - 'db/migrate/20260623110717_backfill_contact_custom_attribute_keys.rb'
     - 'spec/migration_version_parity_spec.rb'
@@ -1795,6 +1832,7 @@ Performance/TimesMap:
 RSpec/AnyInstance:
   Exclude:
     - 'spec/jobs/account/contacts_export_job_spec.rb'
+    - 'spec/jobs/data_import_job_spec.rb'
     - 'spec/mailers/agent_notifications/conversation_notifications_mailer_spec.rb'
     - 'spec/mailers/team_notifications/automation_notification_mailer_spec.rb'
     - 'spec/models/conversation_bot_handoff_spec.rb'
@@ -1825,6 +1863,8 @@ RSpec/AnyInstance:
     - 'spec/requests/api/v1/pipeline_visibility_authz_spec.rb'
     - 'spec/requests/api/v1/pipelines_activation_spec.rb'
     - 'spec/requests/api/v1/pipelines_by_contact_spec.rb'
+    - 'spec/requests/api/v1/procedure_categories_spec.rb'
+    - 'spec/requests/api/v1/procedures_spec.rb'
     - 'spec/requests/api/v1/products_bulk_spec.rb'
     - 'spec/requests/api/v1/pundit_gated_creates_rbac_spec.rb'
     - 'spec/requests/api/v1/templates_category_permission_rbac_spec.rb'
@@ -1855,6 +1895,7 @@ RSpec/BeEq:
 RSpec/ChangeByZero:
   Exclude:
     - 'spec/requests/public/api/v1/forms_controller_spec.rb'
+    - 'spec/services/instagram/comment_creator_spec.rb'
 
 # Offense count: 52
 # Configuration parameters: Prefixes, AllowedPatterns.
@@ -1862,6 +1903,7 @@ RSpec/ChangeByZero:
 RSpec/ContextWording:
   Exclude:
     - 'spec/controllers/api/v1/admin/app_configs_controller_spec.rb'
+    - 'spec/controllers/api/v1/conversations/messages_controller_spec.rb'
     - 'spec/controllers/api/v1/conversations/return_to_bot_spec.rb'
     - 'spec/controllers/api/v1/global_config_controller_spec.rb'
     - 'spec/migrations/rename_sensitive_keys_and_encrypt_spec.rb'
@@ -1921,6 +1963,7 @@ RSpec/DescribedClass:
     - 'spec/models/pipeline_item_spec.rb'
     - 'spec/models/pipeline_service_definition_spec.rb'
     - 'spec/models/pipeline_spec.rb'
+    - 'spec/models/procedure_spec.rb'
     - 'spec/models/role_spec.rb'
     - 'spec/models/team_spec.rb'
     - 'spec/models/user_assigned_inboxes_spec.rb'
@@ -1954,6 +1997,7 @@ RSpec/EmptyLineAfterHook:
 RSpec/ExampleLength:
   Exclude:
     - 'spec/jobs/delete_object_job_spec.rb'
+    - 'spec/models/concerns/out_of_offisable_spec.rb'
     - 'spec/requests/api/v1/pipeline_stages_spec.rb'
 
 # Offense count: 5
@@ -1974,6 +2018,7 @@ RSpec/IncludeExamples:
 # Configuration parameters: AssignmentOnly.
 RSpec/InstanceVariable:
   Exclude:
+    - 'spec/builders/contact_inbox_with_contact_builder_evolution_go_spec.rb'
     - 'spec/jobs/migrate_legacy_templates_to_message_template_job_spec.rb'
 
 # Offense count: 1
@@ -2025,6 +2070,7 @@ RSpec/LetSetup:
     - 'spec/requests/public/api/v1/chat_pages_controller_spec.rb'
     - 'spec/serializers/contact_serializer_spec.rb'
     - 'spec/serializers/label_resolution_parity_spec.rb'
+    - 'spec/services/instagram/comment_creator_spec.rb'
     - 'spec/services/templates/conflict_resolver_spec.rb'
     - 'spec/services/whatsapp/evolution_go_handlers/messages_upsert_spec.rb'
 
@@ -2061,6 +2107,7 @@ RSpec/MultipleExpectations:
     - 'spec/requests/api/v1/products_bulk_spec.rb'
     - 'spec/services/data_import/conversation_manager_spec.rb'
     - 'spec/services/evolution_hub/channel_connected_handler_spec.rb'
+    - 'spec/services/instagram/comment_parser_spec.rb'
 
 # Offense count: 3
 # Configuration parameters: AllowSubject, Max.
@@ -2112,6 +2159,7 @@ RSpec/SpecFilePathFormat:
     - 'spec/controllers/api/v1/conversations/unanswered_count_spec.rb'
     - 'spec/lib/integrations/openai_language_spec.rb'
     - 'spec/models/conversation_unread_count_spec.rb'
+    - 'spec/models/message_reopen_reassignment_spec.rb'
     - 'spec/models/pipeline_item_services_spec.rb'
     - 'spec/models/scheduled_action_next_occurrence_spec.rb'
     - 'spec/requests/api/v1/pipeline_service_definitions_spec.rb'
@@ -2136,6 +2184,8 @@ RSpec/VerifiedDoubleReference:
     - 'spec/policies/installation_config_policy_spec.rb'
     - 'spec/services/config_test/resend_test_service_spec.rb'
     - 'spec/services/whatsapp/evolution_handlers/attachment_processor_spec.rb'
+    - 'spec/services/whatsapp/evolution_handlers/content_handlers_spec.rb'
+    - 'spec/services/whatsapp/incoming_message_base_service_spec.rb'
     - 'spec/services/whatsapp/incoming_message_notificame_service_spec.rb'
     - 'spec/services/whatsapp/providers/evolution_service_spec.rb'
     - 'spec/services/whatsapp/providers/whatsapp_cloud_service_spec.rb'
@@ -2154,6 +2204,7 @@ RSpec/VerifiedDoubles:
     - 'spec/controllers/api/v1/evolution_go/settings_controller_spec.rb'
     - 'spec/controllers/concerns/label_concern_spec.rb'
     - 'spec/finders/conversation_finder_spec.rb'
+    - 'spec/helpers/reporting_event_helper_spec.rb'
     - 'spec/jobs/avatar/avatar_from_url_job_spec.rb'
     - 'spec/jobs/whatsapp/delete_message_on_provider_job_spec.rb'
     - 'spec/lib/email_configuration_spec.rb'
@@ -2166,14 +2217,17 @@ RSpec/VerifiedDoubles:
     - 'spec/requests/api/v1/conversations_email_team_spec.rb'
     - 'spec/serializers/conversation_serializer_spec.rb'
     - 'spec/serializers/label_resolution_parity_spec.rb'
+    - 'spec/services/auto_assignment/agent_assignment_service_spec.rb'
     - 'spec/services/automation_rules/contact_action_service_spec.rb'
     - 'spec/services/automation_rules/flow_execution_service_spec.rb'
     - 'spec/services/bot_runtime/delegation_service_spec.rb'
     - 'spec/services/conversations/filter_service_spec.rb'
     - 'spec/services/whatsapp/evolution_go_handlers/messages_upsert_spec.rb'
+    - 'spec/services/whatsapp/incoming_message_base_service_spec.rb'
     - 'spec/services/whatsapp/message_revoke_handling_spec.rb'
     - 'spec/services/whatsapp/providers/evolution_service_delete_spec.rb'
     - 'spec/services/whatsapp/providers/evolution_service_spec.rb'
+    - 'spec/services/whatsapp/providers/whatsapp_cloud_service_spec.rb'
     - 'spec/workers/email_reply_worker_spec.rb'
 
 # Offense count: 4
@@ -2325,6 +2379,7 @@ Rails/I18nLocaleTexts:
     - 'app/models/contact.rb'
     - 'app/models/crm_form.rb'
     - 'app/models/pipeline_item.rb'
+    - 'app/models/ui_theme.rb'
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).
@@ -2429,6 +2484,8 @@ Rails/ResponseParsedBody:
     - 'spec/requests/api/v1/pipeline_service_definitions_spec.rb'
     - 'spec/requests/api/v1/pipeline_stages_spec.rb'
     - 'spec/requests/api/v1/pipelines_activation_spec.rb'
+    - 'spec/requests/api/v1/procedure_categories_spec.rb'
+    - 'spec/requests/api/v1/procedures_spec.rb'
     - 'spec/requests/api/v1/purchase_webhooks_spec.rb'
     - 'spec/requests/api/v1/team_members_spec.rb'
     - 'spec/requests/api/v1/templates_export_visibility_rbac_spec.rb'
@@ -2471,6 +2528,7 @@ Rails/SaveBang:
     - 'app/models/agent_bot.rb'
     - 'app/models/facebook_comment_moderation.rb'
     - 'app/models/runtime_config.rb'
+    - 'app/services/base/send_on_channel_service.rb'
     - 'app/services/facebook/moderation/action_executor_service.rb'
     - 'app/services/facebook/moderation/processor_service.rb'
     - 'app/services/pipelines/stage_inactivity_actions_service.rb'
@@ -2487,14 +2545,18 @@ Rails/SaveBang:
 Rails/SkipsModelValidations:
   Exclude:
     - 'app/controllers/api/v1/oauth/pipeline_items_controller.rb'
+    - 'app/controllers/api/v1/procedure_categories_controller.rb'
     - 'app/models/agent_bot.rb'
     - 'app/models/pipeline.rb'
     - 'app/models/pipeline_task.rb'
+    - 'app/models/procedure_category.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/models/user.rb'
     - 'app/services/data_import/conversation_manager.rb'
     - 'app/services/whatsapp/evolution_go_handlers/messages_upsert.rb'
     - 'app/services/whatsapp/evolution_go_handlers/receipt_handler.rb'
     - 'app/services/whatsapp/evolution_handlers/messages_upsert.rb'
+    - 'app/services/whatsapp/incoming_message_base_service.rb'
     - 'app/services/whatsapp/incoming_message_notificame_service.rb'
     - 'app/services/whatsapp/incoming_message_zapi_service.rb'
     - 'app/services/whatsapp/providers/notificame_service.rb'
@@ -2583,6 +2645,7 @@ Rails/WhereExists:
     - 'app/jobs/migrate_legacy_templates_to_message_template_job.rb'
     - 'app/listeners/agent_bot_listener.rb'
     - 'app/models/crm_form.rb'
+    - 'app/models/ui_theme.rb'
     - 'app/services/pipelines/stage_automation_service.rb'
     - 'app/services/templates/category_importers/pipelines_importer.rb'
     - 'lib/evolution_hub/existing_channel_linker.rb'
@@ -2843,6 +2906,7 @@ Style/IdenticalConditionalBranches:
     - 'app/controllers/hubspot/callbacks_controller.rb'
     - 'app/jobs/data_import_job.rb'
     - 'app/listeners/agent_bot_listener.rb'
+    - 'app/models/message.rb'
     - 'app/serializers/message_serializer.rb'
     - 'app/services/facebook/moderation/processor_service.rb'
     - 'app/services/whatsapp/incoming_message_zapi_service.rb'
@@ -3514,4 +3578,20 @@ UseFromEmail:
     - 'app/controllers/api/v1/scheduled_actions_controller.rb'
     - 'app/services/public/leads/creation_service.rb'
     - 'db/seeds.rb'
+    - 'spec/jobs/data_import_job_spec.rb'
     - 'spec/requests/api/v1/contacts_spec.rb'
+
+# Fork Kaiabi: offenses in fork-only code, frozen like the rest of this file.
+Rails/HasManyOrHasOneDependent:
+  Exclude:
+    - 'app/models/procedure_category.rb'
+
+# Fork Kaiabi: offenses in fork-only code, frozen like the rest of this file.
+Style/ConcatArrayLiterals:
+  Exclude:
+    - 'app/services/base/send_on_channel_service.rb'
+
+# Fork Kaiabi: offenses in fork-only code, frozen like the rest of this file.
+Style/FormatStringToken:
+  Exclude:
+    - 'lib/tasks/analise_conversas.rake'

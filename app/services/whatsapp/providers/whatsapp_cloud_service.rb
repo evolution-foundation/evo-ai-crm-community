@@ -4,13 +4,22 @@ module Whatsapp
   module Providers
     class WhatsappCloudService < Whatsapp::Providers::BaseService
       include Whatsapp::Providers::Concerns::TemplateSync
-      class AudioUploadError < StandardError; end
+      class MediaUploadError < StandardError; end
+      # Kept for callers and specs written when only audio went through upload.
+      AudioUploadError = MediaUploadError
 
       # Audio MIME types the WhatsApp Cloud Media API accepts as-is (voice notes).
       WHATSAPP_ACCEPTED_AUDIO_MIME = %w[audio/aac audio/mp4 audio/mpeg audio/amr audio/ogg].freeze
 
-      # Meta rejects media uploads over 16 MB.
+      # Meta rejects audio/video uploads over 16 MB.
       WHATSAPP_MAX_MEDIA_BYTES = 16.megabytes
+
+      # Per-type upload limits documented by the Cloud API Media endpoint.
+      WHATSAPP_MAX_BYTES_BY_TYPE = {
+        'image' => 5.megabytes,
+        'video' => 16.megabytes,
+        'document' => 100.megabytes
+      }.freeze
 
       # Meta answers a revoked or invalid token with OAuthException 190 over
       # HTTP 400, so the status alone cannot tell a dead credential from a
@@ -237,6 +246,8 @@ module Whatsapp
         # Audio files are sent via media upload with voice: true
         if type == 'audio'
           send_audio_via_media_upload(phone_number, message, attachment)
+        elsif attachment.file.attached?
+          send_attachment_via_media_upload(phone_number, message, attachment, type)
         else
           send_attachment_via_link(phone_number, message, attachment, type)
         end
@@ -447,7 +458,7 @@ module Whatsapp
 
           media_id = upload_media_to_whatsapp(upload_path, upload_mime)
           if media_id.blank?
-            record_audio_upload_failure(message, 'WHATSAPP_CLOUD_AUDIO_UPLOAD_FAILED - upload returned no media id')
+            record_upload_failure(message, 'WHATSAPP_CLOUD_AUDIO_UPLOAD_FAILED - upload returned no media id')
             return
           end
 
@@ -469,10 +480,10 @@ module Whatsapp
 
           process_response(response)
         rescue Whatsapp::AudioConverterService::ConversionError => e
-          record_audio_upload_failure(message, "WHATSAPP_CLOUD_AUDIO_TRANSCODE_FAILED - #{e.message}")
+          record_upload_failure(message, "WHATSAPP_CLOUD_AUDIO_TRANSCODE_FAILED - #{e.message}")
           nil
-        rescue AudioUploadError => e
-          record_audio_upload_failure(message, e.message)
+        rescue MediaUploadError => e
+          record_upload_failure(message, e.message)
           nil
         ensure
           # Clean up temporary files. close! also releases the Tempfile handle,
@@ -485,7 +496,52 @@ module Whatsapp
         end
       end
 
-      # Send non-audio attachments via link (existing behavior)
+      # Send image/video/document by uploading the bytes to Meta first and
+      # referencing the returned media id. Sending a link instead makes Meta
+      # fetch the file from BACKEND_URL asynchronously, and when that fetch
+      # does not complete in time the message fails later with 131053
+      # ("Your server hosting media content did not respond back in time")
+      # even though our server never saw the request.
+      def send_attachment_via_media_upload(phone_number, message, attachment, type)
+        mime_type = detect_attachment_mime_type(attachment)
+        temp_file = download_attachment_to_temp(attachment)
+
+        media_id = upload_media_to_whatsapp(
+          temp_file.path,
+          mime_type,
+          max_bytes: WHATSAPP_MAX_BYTES_BY_TYPE.fetch(type, WHATSAPP_MAX_MEDIA_BYTES),
+          error_prefix: 'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED'
+        )
+        if media_id.blank?
+          record_upload_failure(message, 'WHATSAPP_CLOUD_MEDIA_UPLOAD_FAILED - upload returned no media id')
+          return
+        end
+
+        type_content = { id: media_id }
+        type_content[:caption] = html_to_whatsapp(message.content.to_s) if message.content.present?
+        type_content[:filename] = attachment.file.filename.to_s if type == 'document'
+
+        response = HTTParty.post(
+          "#{phone_id_path}/messages",
+          headers: api_headers,
+          body: {
+            messaging_product: 'whatsapp',
+            context: whatsapp_reply_context(message),
+            **build_recipient_field(phone_number),
+            type: type,
+            type.to_sym => type_content
+          }.to_json
+        )
+
+        process_response(response)
+      rescue MediaUploadError => e
+        record_upload_failure(message, e.message)
+        nil
+      ensure
+        temp_file&.close!
+      end
+
+      # Link-based send, kept for attachments without a stored file.
       def send_attachment_via_link(phone_number, message, attachment, type)
         type_content = {
           'link': attachment.download_url
@@ -512,7 +568,7 @@ module Whatsapp
       def download_attachment_to_temp(attachment)
         require 'tempfile'
 
-        temp_file = Tempfile.new(['audio', File.extname(attachment.file.filename.to_s)])
+        temp_file = Tempfile.new(['attachment', File.extname(attachment.file.filename.to_s)])
         temp_file.binmode
 
         # Download blob content
@@ -526,10 +582,11 @@ module Whatsapp
 
       # Upload media file to WhatsApp Cloud API
       # Returns media_id for use in messages
-      def upload_media_to_whatsapp(file_path, content_type)
+      def upload_media_to_whatsapp(file_path, content_type, max_bytes: WHATSAPP_MAX_MEDIA_BYTES,
+                                   error_prefix: 'WHATSAPP_CLOUD_AUDIO_UPLOAD_FAILED')
         Rails.logger.info "Uploading media to WhatsApp: #{file_path} (mime_type=#{content_type})"
 
-        validate_media_size!(file_path)
+        validate_media_size!(file_path, max_bytes, error_prefix)
 
         # Prepare multipart form data
         response = File.open(file_path, 'rb') do |file_io|
@@ -549,9 +606,9 @@ module Whatsapp
 
         unless response.success?
           error_details = parse_whatsapp_error(response)
-          prefixed_error = "WHATSAPP_CLOUD_AUDIO_UPLOAD_FAILED - #{error_details}"
+          prefixed_error = "#{error_prefix} - #{error_details}"
           Rails.logger.error "Media upload failed: #{prefixed_error}"
-          raise AudioUploadError, prefixed_error
+          raise MediaUploadError, prefixed_error
         end
 
         media_id = response.parsed_response['id']
@@ -565,12 +622,11 @@ module Whatsapp
 
       # Fail with an actionable reason instead of Meta's generic error: the
       # transcode can grow the file past the limit.
-      def validate_media_size!(file_path)
+      def validate_media_size!(file_path, max_bytes, error_prefix)
         size = File.size(file_path)
-        return if size <= WHATSAPP_MAX_MEDIA_BYTES
+        return if size <= max_bytes
 
-        raise AudioUploadError,
-              "WHATSAPP_CLOUD_AUDIO_UPLOAD_FAILED - file is #{size} bytes, over the #{WHATSAPP_MAX_MEDIA_BYTES} byte limit"
+        raise MediaUploadError, "#{error_prefix} - file is #{size} bytes, over the #{max_bytes} byte limit"
       end
 
       def whatsapp_accepted_audio?(mime_type)
@@ -595,8 +651,8 @@ module Whatsapp
 
       # Only records the reason; SendOnWhatsappService marks the status, like
       # every other failure path in this provider.
-      def record_audio_upload_failure(message, error_message)
-        Rails.logger.error("WhatsApp Cloud audio send failed for message #{message&.id}: #{error_message}")
+      def record_upload_failure(message, error_message)
+        Rails.logger.error("WhatsApp Cloud media send failed for message #{message&.id}: #{error_message}")
         @last_delivery_error = error_message
       end
 

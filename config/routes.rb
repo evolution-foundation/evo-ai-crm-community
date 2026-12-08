@@ -39,6 +39,11 @@ Rails.application.routes.draw do
         post 'app_configs/:config_type', to: 'app_configs#create', as: :app_configs
         post 'app_configs/:config_type/test_connection', to: 'app_configs#test_connection', as: :test_app_config_connection
         delete 'app_configs/:config_type', to: 'app_configs#destroy', as: :destroy_app_config
+        resources :ui_themes, only: %i[index show create update destroy] do
+          member do
+            post :activate
+          end
+        end
       end
 
       resource :global_config, controller: 'global_config', only: [:show]
@@ -127,6 +132,9 @@ Rails.application.routes.draw do
           member do
             post :retry
           end
+          collection do
+            get :resolve
+          end
         end
         resources :assignments, only: [:create], controller: 'conversations/assignments'
         resources :labels, only: [:create, :index], controller: 'conversations/labels'
@@ -170,6 +178,17 @@ Rails.application.routes.draw do
       end
 
       resources :canned_responses, only: [:index, :show, :create, :update, :destroy], controller: 'canned_responses'
+
+      get 'procedures/public/:token', to: 'procedures#public_show'
+      resources :procedure_categories, only: [:index, :create, :update, :destroy] do
+        post :reorder, on: :collection
+      end
+      resources :procedures, only: [:index, :show, :create, :update, :destroy], controller: 'procedures' do
+        post :inline_image, on: :collection
+        post :publish, on: :member
+        post :archive, on: :member
+        post :send_to_conversation, on: :member
+      end
 
       # Dedicated, account-scoped message templates CRUD (global + channel-bound).
       # Channel-bound ops pass inbox_id; Meta sync stays on the inbox routes. (EVO-1716)

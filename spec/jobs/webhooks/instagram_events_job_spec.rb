@@ -33,13 +33,17 @@ RSpec.describe Webhooks::InstagramEventsJob, type: :job do
     job.send(:process_entries, [entry])
   end
 
-  it 'skips a comment notification without raising and without treating it as a test event' do
+  # Fork Kaiabi: comments are a supported event here (Instagram::CommentCreator), not skipped.
+  it 'routes a comment notification to the comment creator, never to the test service' do
+    creator = instance_double(Instagram::CommentCreator, perform: true)
     expect(Instagram::TestEventService).not_to receive(:new)
-    allow(Rails.logger).to receive(:info)
+    expect(Instagram::CommentCreator).to receive(:new)
+      .with(ig_account_id: '17841400000000000', value: hash_including('id' => '18000000000000000'))
+      .and_return(creator)
 
     expect { process(comment_entry) }.not_to raise_error
 
-    expect(Rails.logger).to have_received(:info).with(/Skipping unsupported change fields \["comments"\]/)
+    expect(creator).to have_received(:perform)
   end
 
   it "still routes Meta's test event (changes + fixed pair) to the test service" do
@@ -69,14 +73,13 @@ RSpec.describe Webhooks::InstagramEventsJob, type: :job do
     expect { process(entry) }.not_to raise_error
   end
 
-  it 'skips a changes value whose sender is not a hash instead of dying on it' do
+  it 'does not die on a changes value whose sender is not a hash' do
     entry = comment_entry.deep_dup
     entry['changes'][0]['value']['sender'] = '12334'
-    allow(Rails.logger).to receive(:info)
+    allow(Instagram::CommentCreator).to receive(:new).and_return(instance_double(Instagram::CommentCreator, perform: true))
+    expect(Instagram::TestEventService).not_to receive(:new)
 
     expect { process(entry) }.not_to raise_error
-
-    expect(Rails.logger).to have_received(:info).with(/Skipping unsupported change fields/)
   end
 
   # `changes` comes off the wire, so a shape the job did not expect must not kill the entry.

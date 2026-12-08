@@ -8,7 +8,9 @@ RSpec.describe Whatsapp::SendOnWhatsappService do
   let(:contact) { instance_double(Contact, id: 1, identifier: nil, phone_number: '+5511999999999') }
   let(:contact_inbox) { instance_double(ContactInbox, source_id: contact_inbox_source_id) }
   let(:channel) { instance_double(Channel::Whatsapp, provider: provider) }
-  let(:inbox) { instance_double(Inbox, channel: channel) }
+  # Fork Kaiabi: the send goes through message.inbox and looks the contact_inbox up in it.
+  let(:contact_inboxes) { instance_double(ActiveRecord::Relation, find_by: contact_inbox) }
+  let(:inbox) { instance_double(Inbox, channel: channel, contact_inboxes: contact_inboxes) }
   let(:conversation) do
     instance_double(Conversation,
                     contact: contact,
@@ -16,7 +18,7 @@ RSpec.describe Whatsapp::SendOnWhatsappService do
                     inbox: inbox,
                     additional_attributes: additional_attributes)
   end
-  let(:message) { instance_double(Message, conversation: conversation, additional_attributes: nil) }
+  let(:message) { instance_double(Message, conversation: conversation, inbox: inbox, additional_attributes: nil) }
 
   describe '#determine_target_number_for_sending — group routing' do
     context 'when provider is evolution_go and conversation has a group chat id' do
@@ -370,7 +372,7 @@ RSpec.describe Whatsapp::SendOnWhatsappService do
     let(:parameter_format) { 'POSITIONAL' }
     let(:processed_params) { { '1' => 'João', 'button_0_1' => 'abc123' } }
     let(:message) do
-      instance_double(Message, conversation: conversation, additional_attributes: {
+      instance_double(Message, conversation: conversation, inbox: inbox, additional_attributes: {
                         'template_params' => {
                           'name' => 'evo_lanc_reenvio_do_convite_de_grupo', 'language' => 'pt_BR',
                           'namespace' => 'ns', 'processed_params' => processed_params
@@ -423,7 +425,7 @@ RSpec.describe Whatsapp::SendOnWhatsappService do
     # used to carry nil — pinned here because no in-repo caller produces that envelope.
     context 'when the envelope carries no processed_params at all' do
       let(:message) do
-        instance_double(Message, conversation: conversation, additional_attributes: {
+        instance_double(Message, conversation: conversation, inbox: inbox, additional_attributes: {
                           'template_params' => {
                             'name' => 'evo_lanc_reenvio_do_convite_de_grupo',
                             'language' => 'pt_BR', 'namespace' => 'ns'

@@ -35,12 +35,9 @@ class Api::V1::Contacts::ConversationsController < Api::V1::Contacts::BaseContro
       { pipeline_items: [:pipeline, :pipeline_stage] }
     ).where(contact_id: @contact.id)
 
-    # Apply permission-based filtering using the existing service
-    conversations = Conversations::PermissionFilterService.new(
-      conversations,
-      Current.user,
-      nil
-    ).perform
+    # Fork Kaiabi: no PermissionFilterService here. The contact's conversation
+    # history is visible to any agent who can read conversations; filtering by
+    # inbox membership hid every migrated conversation from the agents.
 
     # `id` breaks ties: last_activity_at repeats across an import, and an
     # unstable order drops or repeats rows between pages.

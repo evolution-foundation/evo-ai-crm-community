@@ -339,7 +339,9 @@ RSpec.describe AutomationRules::FlowExecutionService do
       it 'does NOT assign an agent outside the inbox' do
         node = { 'type' => 'assign-agent-node', 'id' => 'n1', 'data' => { 'agent_id' => outsider.id } }
         flow_service.send(:execute_node_action, node)
-        expect(conversation.reload.assignee_id).to be_nil
+        # Fork Kaiabi: auto assignment may already have given the conversation to an inbox
+        # member (it ignores online status), so the guard is proven by the outsider not landing.
+        expect(conversation.reload.assignee_id).not_to eq(outsider.id)
       end
     end
 
