@@ -62,7 +62,7 @@ RSpec.describe Instagram::SendCommentReplyService do
   end
 
   it "does not send the agent's signature in the reply" do
-    agent = instance_double(User, message_signature: 'Thiago')
+    agent = instance_double(User, message_signature: 'Thiago', push_event_data: {})
     message = reply
     allow(message).to receive(:sender).and_return(agent)
     message.content = '<p><strong>Thiago:</strong> R$ 50</p>'
