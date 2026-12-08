@@ -14,6 +14,22 @@ module AutomationRules
   # `execute_node_action` (FlowExecutionService); they invoke these via send/
   # direct private dispatch.
   module PipelineActionHandlers
+    # Units due_in accepts, compact ("2d") and dotted ("3.days"); doubles as the allowlist
+    # so rule JSON cannot name an arbitrary Integer method. Bare "m" is ambiguous, left out.
+    DUE_IN_UNITS = {
+      'min' => :minutes, 'minute' => :minutes, 'minutes' => :minutes,
+      'h' => :hours, 'hour' => :hours, 'hours' => :hours,
+      'd' => :days, 'day' => :days, 'days' => :days,
+      'w' => :weeks, 'week' => :weeks, 'weeks' => :weeks,
+      'mo' => :months, 'month' => :months, 'months' => :months,
+      'y' => :years, 'year' => :years, 'years' => :years
+    }.freeze
+
+    # The sign keeps "-1.days" in the past, as the old to_i did.
+    DUE_IN_PATTERN = /\A([+-]?\d+)\s*\.?\s*([a-z]+)\z/i
+
+    DUE_IN_ABSOLUTE_PATTERN = /\A\d{4}-\d{2}-\d{2}/
+
     private
 
     def assign_to_pipeline(pipeline_params)
@@ -27,11 +43,9 @@ module AutomationRules
         return
       end
 
-      # Guarded before execute_pipeline_assignment, which starts with destroy_all: assigning
-      # to an archived pipeline would first wipe every other pipeline membership of this
-      # conversation, and pipeline_items are hard-deleted.
       return if skip_archived_pipeline(pipeline, action: 'assign_to_pipeline')
 
+      @pipeline_action_target_id = pipeline.id
       log_pipeline_assignment(pipeline)
       execute_pipeline_assignment(pipeline)
     end
@@ -43,10 +57,11 @@ module AutomationRules
       return unless stage
       return if skip_archived_pipeline(stage.pipeline, action: 'update_pipeline_stage')
 
+      @pipeline_action_target_id = stage.pipeline_id
       log_stage_update_attempt(stage)
       @conversation.reload
 
-      pipeline_item = @conversation.pipeline_items.find_by(pipeline: stage.pipeline)
+      pipeline_item = @conversation.pipeline_items.active.find_by(pipeline: stage.pipeline)
 
       if pipeline_item
         move_to_existing_stage(pipeline_item, stage)
@@ -57,9 +72,9 @@ module AutomationRules
 
     # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
     def create_pipeline_task(task_params)
-      return unless @conversation.pipeline_items.exists?
+      pipeline_item = pipeline_task_target_item
+      return unless pipeline_item
 
-      pipeline_item = @conversation.pipeline_items.first
       params = task_params[0] || {}
 
       title = params[:title]
@@ -69,13 +84,19 @@ module AutomationRules
       assigned_to_id = params[:assigned_to_id]
       due_in = params[:due_in]
 
+      due_date = calculate_due_date(due_in)
+      return if skip_unparseable_due_in(due_in, due_date)
+
+      creator_id = pipeline_task_creator_id(pipeline_item)
+      return if skip_without_task_creator(creator_id)
+
       task = pipeline_item.tasks.create!(
-        created_by_id: User.where(type: 'SuperAdmin').first&.id,
+        created_by_id: creator_id,
         assigned_to_id: assigned_to_id,
         title: title,
         description: description,
         task_type: task_type,
-        due_date: calculate_due_date(due_in),
+        due_date: due_date,
         priority: priority
       )
 
@@ -85,6 +106,55 @@ module AutomationRules
       EvolutionExceptionTracker.new(e).capture_exception
     end
     # rubocop:enable Metrics/AbcSize, Metrics/MethodLength
+
+    # The funnel an earlier action named wins even when that action was a no-op: no card was
+    # created, so the newest card could belong to a funnel the rule never mentioned.
+    def pipeline_task_target_item
+      items = @conversation.pipeline_items.active
+      return items.order(:created_at).last unless @pipeline_action_target_id
+
+      items.find_by(pipeline_id: @pipeline_action_target_id) || skip_without_target_card
+    end
+
+    # Falling back to another funnel here would recreate the misfiled task the targeting prevents.
+    def skip_without_target_card
+      Rails.logger.warn(
+        "Automation Rule #{@rule.id}: no active card in pipeline #{@pipeline_action_target_id}; " \
+        "skipping create_pipeline_task for conversation #{@conversation.id}"
+      )
+      @recorder&.action_skipped!(
+        'Skipped: create_pipeline_task',
+        data: { reason: 'pipeline_target_missing', pipeline_id: @pipeline_action_target_id }
+      )
+      nil
+    end
+
+    # exists? reads without instantiating; a legacy STI-typed row raises on load, which is
+    # also why the sibling resolve_task_creator's User.order(:created_at).first stays out.
+    def pipeline_task_creator_id(pipeline_item)
+      candidates = [pipeline_item.pipeline&.created_by_id,
+                    @conversation&.assignee_id,
+                    pipeline_item.assigned_by_id]
+
+      candidates.compact.find { |id| User.exists?(id: id) }
+    end
+
+    # created_by_id is NOT NULL, so no author means no task. Without this the create!
+    # raises into the rescue below and the operator sees nothing.
+    def skip_without_task_creator(creator_id)
+      return false if creator_id.present?
+
+      Rails.logger.warn(
+        "Automation Rule #{@rule.id}: no user can be recorded as the author of the task " \
+        '(board owner, assignee and assigner are all missing or deleted); ' \
+        "skipping create_pipeline_task for conversation #{@conversation.id}"
+      )
+      @recorder&.action_skipped!(
+        'Skipped: create_pipeline_task',
+        data: { reason: 'no_task_creator' }
+      )
+      true
+    end
 
     def extract_pipeline_id(param)
       param.is_a?(Hash) ? param[:id] : param
@@ -118,7 +188,11 @@ module AutomationRules
     end
 
     def execute_pipeline_assignment(pipeline)
-      @conversation.pipeline_items.destroy_all
+      @conversation.reload
+
+      existing_item = @conversation.pipeline_items.active.find_by(pipeline_id: pipeline.id)
+      return log_assignment_noop(pipeline) if existing_item
+
       result = Pipelines::ConversationService.new(pipeline: pipeline, user: nil).add_conversation(@conversation)
 
       if result
@@ -126,6 +200,16 @@ module AutomationRules
       else
         log_assignment_failure(pipeline)
       end
+    end
+
+    def log_assignment_noop(pipeline)
+      Rails.logger.info "Automation Rule #{@rule.id}: Conversation #{@conversation.id} is already active in " \
+                        "pipeline #{pipeline.name}; assign_to_pipeline is a no-op"
+      # info, not action_skipped!: the conversation IS in the pipeline, so the run is not degraded.
+      @recorder&.add_step(
+        'assign_to_pipeline: already in the pipeline',
+        data: { pipeline_id: pipeline.id, pipeline_name: pipeline.name }
+      )
     end
 
     def log_assignment_success(pipeline)
@@ -184,7 +268,7 @@ module AutomationRules
 
     def move_to_target_stage_after_assignment(stage, service)
       @conversation.reload
-      pipeline_item = @conversation.pipeline_items.find_by(pipeline: stage.pipeline)
+      pipeline_item = @conversation.pipeline_items.active.find_by(pipeline: stage.pipeline)
 
       return unless pipeline_item && stage != stage.pipeline.pipeline_stages.first
 
@@ -200,18 +284,39 @@ module AutomationRules
       Rails.logger.error "Automation Rule #{@rule.id}: Failed to move conversation #{@conversation.id} to stage #{stage.name}"
     end
 
+    # nil for a blank due_in means no due date; for anything else it means unreadable.
     def calculate_due_date(due_in)
       return nil if due_in.blank?
 
-      return Time.zone.parse(due_in) if due_in.is_a?(String) && due_in.match?(/^\d{4}-\d{2}-\d{2}/)
+      raw = due_in.to_s.strip
+      return Time.zone.parse(raw) if raw.match?(DUE_IN_ABSOLUTE_PATTERN)
 
-      value, unit = due_in.to_s.split('.')
-      return nil unless value.present? && unit.present?
+      match = DUE_IN_PATTERN.match(raw)
+      return nil unless match
 
-      value.to_i.send(unit).from_now
+      unit = DUE_IN_UNITS[match[2].downcase]
+      return nil unless unit
+
+      match[1].to_i.public_send(unit).from_now
     rescue StandardError => e
       Rails.logger.error "Error parsing due_date: #{e.message}"
       nil
+    end
+
+    # Refusing beats a dateless task that looks scheduled; the timeline step is what the operator sees.
+    def skip_unparseable_due_in(due_in, due_date)
+      return false if due_in.blank? || due_date.present?
+
+      Rails.logger.warn(
+        "Automation Rule #{@rule.id}: due_in #{due_in.to_s.inspect} is not a date or a duration " \
+        '(expected e.g. 2d, 1w, 3.days or 2026-09-30); ' \
+        "skipping create_pipeline_task for conversation #{@conversation.id}"
+      )
+      @recorder&.action_skipped!(
+        'Skipped: create_pipeline_task',
+        data: { reason: 'invalid_due_in', due_in: due_in.to_s }
+      )
+      true
     end
   end
 end

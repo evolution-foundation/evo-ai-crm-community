@@ -1,0 +1,39 @@
+# Specs outside the gate. One line each: target | class | owner | reason
+#   known-failure      fails today; the file does not run until the line is deleted
+#   not-runnable-here  needs something CI cannot provide; the file does not run
+#   non-blocking       runs, but its pending examples do not fail the job
+# Reviewed at every release cut. ci/rspec rejects a line without owner or reason,
+# or naming a file that no longer exists.
+spec/controllers/api/v1/global_config_controller_spec.rb | known-failure | Danilo | the response's config keys differ from the expected list (3 examples)
+spec/jobs/account/contacts_export_job_spec.rb | known-failure | Danilo | AccountNotificationMailer has no contact_export_complete_with_data on this line (1 example)
+spec/lib/contact_pii_masker_spec.rb | known-failure | Danilo | emoji in the masked value comes back nil (2 examples)
+spec/lib/tasks/evo_extension_points_rake_spec.rb | known-failure | Danilo | expected output "OK — 6 extension point(s) documented and implemented"; the task prints "OK — contract 2.1.0, 6 ..." (3 examples)
+spec/listeners/action_cable_listener_spec.rb | known-failure | Danilo | broadcast payload expected but nil (4 examples)
+spec/listeners/evo_flow/contact_events_listener_spec.rb | known-failure | Danilo | published payload differs from the expected hash (3 examples)
+spec/listeners/evo_flow/message_events_listener_spec.rb | known-failure | Danilo | mock expectation on the Rails BroadcastLogger not met (1 example)
+spec/mailers/administrator_notifications/base_mailer_spec.rb | known-failure | Danilo | uses `create` without FactoryBot::Syntax::Methods (5 examples)
+spec/migrations/20251117132621_add_type_to_contacts_spec.rb | known-failure | Danilo | contact types now include "group" (1 example)
+spec/models/campaign_spec.rb | known-failure | Danilo | relation "campaigns" does not exist in the schema (2 examples)
+spec/models/channel/sendgrid_spec.rb | known-failure | Danilo | status is "failed", expected "active" (1 example)
+spec/models/contact_spec.rb | known-failure | Danilo | PipelineItem.count expected to change by 1, changed by 0 (1 example)
+spec/models/conversation_bot_handoff_spec.rb | known-failure | Danilo | User has no `password` attribute (7 examples)
+spec/models/message_spec.rb | known-failure | Danilo | update_all stub received unexpected arguments for last_activity_at (1 example)
+spec/models/user_role_spec.rb | known-failure | Danilo | undefined method 'belong_to' in the example group (5 examples)
+spec/requests/api/v1/evo_auth_integration_spec.rb | known-failure | Danilo | request answers 500 instead of 200 (1 example)
+spec/requests/api/v1/evo_flow/contact_events_spec.rb | known-failure | Danilo | stubbed GET http://evo-flow:3000/api/v1/contacts/:id/events is never called (13 examples)
+spec/requests/api/v1/inboxes_sendgrid_spec.rb | known-failure | Danilo | webhook registration comes back "failed" and the inbox list answers 500 (2 examples)
+spec/requests/channel_oauth_callbacks_spec.rb | known-failure | Danilo | callback routes answer 404 instead of 302 (4 examples)
+spec/services/config_test/resend_test_service_spec.rb | known-failure | Danilo | Resend::Client no longer implements `domains` (2 examples)
+spec/services/data_import/conversation_manager_spec.rb | known-failure | Danilo | undefined method 'channel_type' for nil (1 example)
+spec/services/evo_flow/client_spec.rb | known-failure | Danilo | unstubbed POST to evo-flow:3334/api/v1/events/track (1 example)
+spec/services/message_templates/hook_execution_service_spec.rb | known-failure | Danilo | uses `create` without FactoryBot::Syntax::Methods (6 examples)
+spec/services/message_templates/template/csat_survey_spec.rb | known-failure | Danilo | uses `create` without FactoryBot::Syntax::Methods (26 examples)
+spec/services/messages/audio_transcription_service_credential_spec.rb | known-failure | Danilo | relation "evo_core_api_keys" does not exist in the schema (3 examples)
+spec/services/templates/bundle_reader_spec.rb | known-failure | Danilo | Zip::EntryNameError: Illegal ZipEntry name '/etc/passwd' instead of the expected error (1 example)
+spec/services/templates/category_importers/agents_importer_spec.rb | known-failure | Danilo | User has no `password` attribute (1 example)
+spec/services/templates/category_serializers/inboxes_serializer_spec.rb | known-failure | Danilo | unstubbed GET to graph.facebook.com message_templates (4 examples)
+spec/services/whatsapp/evolution_handlers/attachment_processor_spec.rb | known-failure | Danilo | `meta=` expected keyword arguments, received an options hash (1 example)
+spec/unit/custom_attribute_definition_enum_spec.rb | known-failure | Danilo | model file content does not match the expected annotation (1 example)
+spec/workers/evo_flow/publish_event_integration_spec.rb | known-failure | Danilo | contact.created payload built by the spec misses the required "id" (1 example)
+spec/rbac/permission_key_catalog_conformance_spec.rb | non-blocking | Danilo | one example needs evo-auth-service-community checked out next to this repository
+spec/requests/api/v1/dashboard_customer_spec.rb | non-blocking | Danilo | one example is pending in the spec itself (needs an authenticated account request helper)

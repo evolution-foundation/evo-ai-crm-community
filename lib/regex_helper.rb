@@ -10,7 +10,7 @@ module RegexHelper
   # must start and end with letter or number (spaces normalized before validation)
   UNICODE_CHARACTER_NUMBER_SPACE_HYPHEN_UNDERSCORE = Regexp.new('\A[\p{L}\p{N}]+([ _-]*[\p{L}\p{N}]+)*\Z')
 
-  MENTION_REGEX = Regexp.new('\[(@[\w_. ]+)\]\(mention://(?:user|team)/\d+/(.*?)+\)')
+  HEX_COLOR_FORMAT = /\A#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})\z/
 
   TWILIO_CHANNEL_SMS_REGEX = Regexp.new('^\+\d{1,15}\z')
   TWILIO_CHANNEL_WHATSAPP_REGEX = Regexp.new('^whatsapp:\+\d{1,15}\z')

@@ -188,17 +188,9 @@ class ContactInboxWithContactBuilder
   def find_contact_by_phone_number(phone_number)
     return if phone_number.blank?
 
-    # Normalize the lookup key to the canonical stored form so a contact created
-    # via another path (e.g. leads API) is matched instead of duplicated.
-    normalized = Whatsapp::PhoneNumberNormalizer.to_e164(phone_number)
-    return if normalized.blank?
-
-    contact = Contact.find_by(phone_number: normalized)
-    return contact if contact
-
-    # Fallback for legacy Brazilian mobile contacts stored with the 9th digit (+55DD9XXXXXXXX)
-    if (match = /\A\+55(\d{2})([7-9]\d{7})\z/.match(normalized))
-      Contact.find_by(phone_number: "+55#{match[1]}9#{match[2]}")
-    end
+    # The channel reports the canonical form; a contact created via another path
+    # (e.g. leads API) keeps the number as informed. Match either, do not duplicate.
+    # from_phone_number also covers the legacy BR form with the 9th digit.
+    Contact.from_phone_number(phone_number)
   end
 end
