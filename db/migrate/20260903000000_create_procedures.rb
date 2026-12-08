@@ -21,7 +21,7 @@ class CreateProcedures < ActiveRecord::Migration[7.1]
     add_index :procedures, :usage_mode, if_not_exists: true
     add_index :procedures, :category, if_not_exists: true
     add_index :procedures, :public_token, unique: true, where: 'public_token IS NOT NULL',
-              if_not_exists: true
+                                          if_not_exists: true
 
     create_table :procedure_visibilities, id: :uuid, if_not_exists: true do |t|
       t.uuid :procedure_id, null: false

@@ -49,9 +49,7 @@ class Api::V1::ProcedureCategoriesController < Api::V1::BaseController
   # Recebe ids na nova ordem; ids desconhecidos sao ignorados.
   def reorder
     ids = Array(params[:ids]).map(&:to_s).reject(&:blank?)
-    if ids.empty?
-      return error_response(ApiErrorCodes::VALIDATION_ERROR, 'ids is required', status: :unprocessable_entity)
-    end
+    return error_response(ApiErrorCodes::VALIDATION_ERROR, 'ids is required', status: :unprocessable_entity) if ids.empty?
 
     ActiveRecord::Base.transaction do
       ids.each_with_index do |id, index|

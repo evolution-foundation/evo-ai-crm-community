@@ -23,7 +23,7 @@ RSpec.describe EvoFlow::BackfillContactLabelsWorker, type: :worker do
   end
 
   def build_tagging(id:, taggable_id: uuid(1), tag: build_tag(name: 'suporte'),
-                     created_at: Time.zone.parse('2026-01-01T00:00:00Z'))
+                    created_at: Time.zone.parse('2026-01-01T00:00:00Z'))
     instance_double(
       ActsAsTaggableOn::Tagging,
       id: id, taggable_id: taggable_id, tag: tag, created_at: created_at

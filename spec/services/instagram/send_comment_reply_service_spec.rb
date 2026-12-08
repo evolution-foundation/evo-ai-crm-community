@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe Instagram::SendCommentReplyService do
   let(:ig_id) { "1784#{SecureRandom.random_number(10**10)}" }
+  let(:conversation) { Conversation.order(:created_at).last }
 
   let(:channel) do
     ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token')
@@ -21,8 +22,6 @@ RSpec.describe Instagram::SendCommentReplyService do
       value: { 'from' => { 'id' => '111', 'username' => 'cliente' }, 'id' => 'c1', 'text' => 'Qual o valor' }
     ).perform
   end
-
-  let(:conversation) { Conversation.order(:created_at).last }
 
   def reply(content_attributes = {})
     conversation.messages.create!(

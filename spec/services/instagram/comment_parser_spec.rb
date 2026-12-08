@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe Instagram::CommentParser do
+  subject(:parser) { described_class.new(value) }
+
   let(:value) do
     {
       'from' => { 'id' => '1134687895664215', 'username' => 'graca8918' },
@@ -11,8 +13,6 @@ RSpec.describe Instagram::CommentParser do
       'text' => 'Qual o valor'
     }
   end
-
-  subject(:parser) { described_class.new(value) }
 
   it 'reads the comment fields' do
     expect(parser.comment_id).to eq('18091065803441878')

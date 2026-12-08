@@ -477,9 +477,7 @@ class Message < ApplicationRecord
       reopen_attrs[:assignee_id] = nil if should_reassign
       conversation.update!(reopen_attrs)
     else
-      if conversation.inbox.api?
-        Current.executed_by = sender if reopened_by_contact?
-      end
+      Current.executed_by = sender if conversation.inbox.api? && reopened_by_contact?
 
       status_to_set = conversation.inbox.default_conversation_status_value
       Rails.logger.info "[Message] reopen_resolved_conversation - conversation_id: #{conversation.id}, inbox_default: #{status_to_set}, reassign: #{should_reassign}"

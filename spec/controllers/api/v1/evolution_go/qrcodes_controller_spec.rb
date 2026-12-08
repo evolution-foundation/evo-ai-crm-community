@@ -104,8 +104,8 @@ RSpec.describe Api::V1::EvolutionGo::QrcodesController, type: :controller do
     let(:request) { instance_double(Net::HTTP::Get) }
     let(:not_ready_response) do
       instance_double(Net::HTTPBadRequest,
-                       code: '400',
-                       body: '{"error":"no QR code available. Please wait a moment and try again"}')
+                      code: '400',
+                      body: '{"error":"no QR code available. Please wait a moment and try again"}')
     end
 
     before do

@@ -22,6 +22,8 @@ end
 return unless defined?(Rails)
 
 RSpec.describe Whatsapp::EvolutionHandlers::ContentHandlers do
+  subject(:host) { host_class.new(message: message, raw_message: raw_message) }
+
   let(:host_class) do
     Class.new do
       include Whatsapp::EvolutionHandlers::ContentHandlers
@@ -39,8 +41,6 @@ RSpec.describe Whatsapp::EvolutionHandlers::ContentHandlers do
 
   let(:message) { instance_double(Message, content_attributes: {}, attachments: attachments_relation) }
   let(:attachments_relation) { instance_double('AttachmentsRelation') }
-
-  subject(:host) { host_class.new(message: message, raw_message: raw_message) }
 
   before do
     allow(attachments_relation).to receive(:build)

@@ -177,9 +177,7 @@ module Dashboard
                        .pluck(:inbox_id, Arel.sql('COUNT(DISTINCT messages.conversation_id)'))
                        .to_h
 
-      if channel_counts.empty?
-        channel_counts = scoped_active_conversations.group(:inbox_id).count
-      end
+      channel_counts = scoped_active_conversations.group(:inbox_id).count if channel_counts.empty?
 
       total_conversations = channel_counts.values.sum
       value_by_inbox_id = pipeline_value_by_inbox

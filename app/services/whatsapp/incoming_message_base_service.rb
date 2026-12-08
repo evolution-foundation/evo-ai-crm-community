@@ -228,11 +228,11 @@ class Whatsapp::IncomingMessageBaseService
     @contact = @conversation.contact if @conversation.try(:contact).present? && @conversation.contact_id != @contact&.id
 
     attrs = (@conversation.additional_attributes || {}).dup
-    if attrs['last_inbox_id'] != @inbox.id
-      attrs['last_inbox_id'] = @inbox.id
-      attrs['last_inbox_name'] = @inbox.name
-      @conversation.update_column(:additional_attributes, attrs)
-    end
+    return unless attrs['last_inbox_id'] != @inbox.id
+
+    attrs['last_inbox_id'] = @inbox.id
+    attrs['last_inbox_name'] = @inbox.name
+    @conversation.update_column(:additional_attributes, attrs)
   end
 
   def attach_files

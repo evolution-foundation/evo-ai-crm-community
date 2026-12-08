@@ -17,7 +17,7 @@ class CreateProcedureCategories < ActiveRecord::Migration[7.1]
     end
 
     add_index :procedure_categories, 'lower(name)', unique: true,
-              name: 'idx_procedure_categories_unique_name', if_not_exists: true
+                                                    name: 'idx_procedure_categories_unique_name', if_not_exists: true
     add_index :procedure_categories, :position, if_not_exists: true
 
     add_column :procedures, :category_id, :uuid, if_not_exists: true
@@ -30,9 +30,7 @@ class CreateProcedureCategories < ActiveRecord::Migration[7.1]
   end
 
   def down
-    if foreign_key_exists?(:procedures, :procedure_categories, column: :category_id)
-      remove_foreign_key :procedures, column: :category_id
-    end
+    remove_foreign_key :procedures, column: :category_id if foreign_key_exists?(:procedures, :procedure_categories, column: :category_id)
     remove_index :procedures, :category_id, if_exists: true
     remove_column :procedures, :category_id, if_exists: true
     drop_table :procedure_categories, if_exists: true

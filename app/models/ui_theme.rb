@@ -232,10 +232,10 @@ class UiTheme < ApplicationRecord
       has_active = true if attrs[:is_active] && !has_active
     end
 
-    unless where(is_active: true).exists?
-      first_theme = find_by(slug: 'kaiabi-organico') || first
-      first_theme&.activate!
-    end
+    return if where(is_active: true).exists?
+
+    first_theme = find_by(slug: 'kaiabi-organico') || first
+    first_theme&.activate!
   end
 
   def self.active_theme
