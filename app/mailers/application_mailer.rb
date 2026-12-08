@@ -1,5 +1,6 @@
 class ApplicationMailer < ActionMailer::Base
   include ActionView::Helpers::SanitizeHelper
+  include FrontendUrlsHelper
 
   DEFAULT_SENDER_EMAIL = 'accounts@evoai.app'.freeze
 
@@ -37,6 +38,13 @@ class ApplicationMailer < ActionMailer::Base
   end
 
   private
+
+  # Link to the conversation in the SPA. The CRM has no `app_conversation` route
+  # (that helper never existed here), and the frontend's /conversations/:id only
+  # accepts the conversation UUID, not display_id.
+  def conversation_url_for(conversation)
+    frontend_url("conversations/#{conversation.id}")
+  end
 
   def load_dynamic_mail_settings
     return unless defined?(GlobalConfigService)
