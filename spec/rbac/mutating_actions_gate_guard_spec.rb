@@ -21,6 +21,9 @@ RSpec.describe 'API v1 mutating actions permission guard' do
   EXEMPT_CONTROLLERS = {
     'api/v1/conversations/direct_uploads' => 'ActiveStorage subclass; conversation-scoped token flow',
     'api/v1/admin/app_configs' => 'Pundit-gated superadmin (Admin::BaseController before_action authorize :installation_config, :manage?)',
+    # Fork Kaiabi: branding themes and procedure categories.
+    'api/v1/admin/ui_themes' => 'Pundit-gated superadmin (Admin::BaseController before_action authorize :installation_config, :manage?)',
+    'api/v1/procedure_categories' => 'before_action ensure_manage_permission! (procedures create/update/manage_visibility)',
     'api/v1/inbox_members' => 'Pundit-gated per action (authorize @inbox, :create?/:update?/:destroy?)',
     'api/v1/profiles' => 'self-service: mutates only the authenticated user profile',
     'api/v1/notifications' => 'self-service: mutates only the caller notifications',
@@ -58,7 +61,9 @@ RSpec.describe 'API v1 mutating actions permission guard' do
     # :update?), which resolves to the same inboxes.update key a gate would ask
     # for. The action carries no id of its own: it proxies the Embedded Signup
     # result to the Hub with a channel token read from that inbox.
-    'api/v1/integrations/evolution_hub' => %w[whatsapp_connect]
+    'api/v1/integrations/evolution_hub' => %w[whatsapp_connect],
+    # Fork Kaiabi: gated inside the action by can_edit_procedures?.
+    'api/v1/procedures' => %w[inline_image]
   }.freeze
 
   # Routes whose controller class does not exist: the request 500s on a

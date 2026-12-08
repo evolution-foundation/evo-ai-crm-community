@@ -6,7 +6,9 @@ RSpec.describe Instagram::CommentCreator do
   let(:ig_id) { "1784#{SecureRandom.random_number(10**10)}" }
 
   let(:channel) do
-    ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token')
+    # Saving the channel subscribes its webhook fields on the Graph API.
+    stub_request(:post, %r{graph\.instagram\.com/.+/subscribed_apps}).to_return(status: 200, body: '{"success":true}')
+    ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token', expires_at: 30.days.from_now)
     ch.save!(validate: false)
     ch
   end
