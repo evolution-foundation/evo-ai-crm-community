@@ -13,6 +13,7 @@ RSpec.describe 'POST /api/v1/contacts/import', type: :request do
   end
 
   before { ENV['EVOAI_CRM_API_TOKEN'] = service_token }
+
   after do
     ENV.delete('EVOAI_CRM_API_TOKEN')
     Current.reset

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_07_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -728,17 +728,6 @@ ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
     t.datetime "updated_at", precision: nil, null: false
   end
 
-  create_table "mentions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.uuid "user_id", null: false
-    t.uuid "conversation_id", null: false
-    t.datetime "mentioned_at", precision: nil, null: false
-    t.datetime "created_at", precision: nil, null: false
-    t.datetime "updated_at", precision: nil, null: false
-    t.index ["conversation_id"], name: "index_mentions_on_conversation_id"
-    t.index ["user_id", "conversation_id"], name: "index_mentions_on_user_id_and_conversation_id", unique: true
-    t.index ["user_id"], name: "index_mentions_on_user_id"
-  end
-
   create_table "message_templates", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "channel_type"
     t.uuid "channel_id"
@@ -1339,6 +1328,31 @@ ActiveRecord::Schema[7.1].define(version: 2026_10_16_000000) do
     t.string "auth_key"
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
+  end
+
+  create_table "ui_themes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.string "tagline"
+    t.string "brand_name", default: "Kaiabí CRM", null: false
+    t.string "primary_color", limit: 7, default: "#183729", null: false
+    t.string "secondary_color", limit: 7, default: "#E5ECE8", null: false
+    t.string "accent_color", limit: 7, default: "#B89662", null: false
+    t.decimal "glass_opacity", precision: 3, scale: 2, default: "0.58", null: false
+    t.string "surface_style", default: "translucent", null: false
+    t.string "login_style", default: "editorial", null: false
+    t.string "logo_mark", default: "kaiabi", null: false
+    t.boolean "spotlight_enabled", default: true, null: false
+    t.string "logo_light_url"
+    t.string "logo_dark_url"
+    t.string "favicon_url"
+    t.string "login_cover_url"
+    t.boolean "is_active", default: false, null: false
+    t.boolean "is_system", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["is_active"], name: "idx_ui_themes_single_active", unique: true, where: "(is_active = true)"
+    t.index ["slug"], name: "index_ui_themes_on_slug", unique: true
   end
 
   create_table "user_roles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

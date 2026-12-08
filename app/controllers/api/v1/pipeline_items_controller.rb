@@ -3,6 +3,17 @@
 # rubocop:disable Metrics/ClassLength
 class Api::V1::PipelineItemsController < Api::V1::BaseController
   include Events::Types
+  include ConversationListLookups
+
+  DEFAULT_PER_PAGE = 50
+  MAX_PER_PAGE = 100
+
+  # The card's contact as PipelineItem#contact resolves it: a lead's own, else the conversation's.
+  # Search and the contact_name sort share this string; Rails dedupes it, so they join once.
+  CARD_CONTACT_JOIN = <<~SQL.squish.freeze
+    LEFT JOIN conversations card_conversations ON card_conversations.id = pipeline_items.conversation_id
+    LEFT JOIN contacts card_contacts ON card_contacts.id = COALESCE(pipeline_items.contact_id, card_conversations.contact_id)
+  SQL
 
   # Mutating actions authorize against the pipeline write policy; reads stay at
   # view level.
@@ -29,28 +40,39 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
   # business-rule 422 telling it the pipeline is archived.
   before_action :reject_archived_pipeline, only: [:create, :move_conversation]
 
+  # Always paged (per_page defaults to 50, capped at 100) so the cost of a request never
+  # follows the size of the funnel. view=card returns the board card payload.
   def index
     @pipeline_items = @pipeline.pipeline_items.includes(
-      :conversation,
       :pipeline_stage,
-      conversation: [
-        :contact,
-        :assignee,
-        :team,
-        messages: [:attachments, :sender]
-      ]
+      :stage_movements,
+      :assigned_by,
+      :contact,
+      conversation: [:contact, :assignee, :team, :inbox]
     )
 
     apply_filters
     apply_sorting
-    
-    success_response(
-      data: PipelineItemSerializer.serialize_collection(@pipeline_items, include_entity: true),
+    paginated = @pipeline_items.page(params[:page]).per(items_per_page)
+    items = paginated.to_a
+    conversation_ids = items.filter_map(&:conversation_id)
+
+    paginated_response(
+      data: PipelineItemSerializer.serialize_collection(
+        items,
+        include_entity: true,
+        include_services_info: card_view?,
+        labels_by_title: card_view? ? labels_by_title : nil,
+        labels_by_id: card_view? ? labels_by_id : nil,
+        unread_counts: card_view? ? nil : unread_counts_map(conversation_ids),
+        last_non_activity_messages: last_non_activity_messages_map(conversation_ids),
+        view: card_view? ? :card : :full
+      ),
+      collection: paginated,
       message: 'Pipeline items retrieved successfully'
     )
   end
 
-  # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def create
     conversation = nil
     contact = nil
@@ -146,6 +168,7 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       @pipeline_item = @pipeline.pipeline_items.includes(
         :conversation,
         :pipeline_stage,
+        :assigned_by,
         conversation: [
           :contact,
           :assignee,
@@ -179,13 +202,30 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       'Stage not found in this pipeline'
     )
   end
-  # rubocop:enable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
-  # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   def update
     new_stage_id = params[:pipeline_stage_id]
     stage_changed = false
     wrote_anything = false
+
+    # Resolve the owner before any write, or a 422 for an unknown user would come back
+    # with the stage move (and its automations) already committed.
+    # `key?` rather than `present?`: an explicit null is how a caller clears the owner,
+    # and present? would read that as "field absent" and silently keep the old one.
+    owner_provided = params.key?(:assigned_by_id)
+    if owner_provided
+      owner_id = params[:assigned_by_id].presence
+      owner = owner_id && User.find_by(id: owner_id)
+
+      if owner_id && owner.nil?
+        return error_response(
+          ApiErrorCodes::VALIDATION_ERROR,
+          "User with ID '#{owner_id}' not found",
+          details: { assigned_by_id: owner_id },
+          status: :unprocessable_entity
+        )
+      end
+    end
 
     if new_stage_id.present? && new_stage_id.to_s != @pipeline_item.pipeline_stage_id.to_s
       new_stage = @pipeline.pipeline_stages.find(new_stage_id)
@@ -204,6 +244,11 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
 
     if params[:custom_fields].present?
       @pipeline_item.update!(custom_fields: params[:custom_fields])
+      wrote_anything = true
+    end
+
+    if owner_provided
+      @pipeline_item.update!(assigned_by: owner)
       wrote_anything = true
     end
 
@@ -227,7 +272,7 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     dispatch_conversation_updated_event(@pipeline_item.conversation) if stage_changed
 
     success_response(
-      data: PipelineItemSerializer.serialize(@pipeline_item.reload, include_entity: true),
+      data: PipelineItemSerializer.serialize(reload_item_with_owner, include_entity: true),
       message: 'Pipeline item updated successfully'
     )
   rescue ActiveRecord::RecordNotFound
@@ -244,9 +289,7 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       status: :unprocessable_entity
     )
   end
-  # rubocop:enable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
-  # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
   # Routed as PATCH .../pipeline_items/:id/update_conversation (was defined as the
   # typo `update_notesconversation`, which no route reached — CRM-178 review LOW 10).
   # It IS a card write, so it must keep the name the route/WRITE_ACTIONS/
@@ -315,7 +358,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       status: :unprocessable_entity
     )
   end
-  # rubocop:enable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
 
   def destroy
     conversation = @pipeline_item.conversation
@@ -350,7 +392,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     )
   end
 
-  # rubocop:disable Metrics/MethodLength
   def move_to_stage
     begin
       new_stage = @pipeline.pipeline_stages.find(params[:new_stage_id])
@@ -385,7 +426,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       )
     end
   end
-  # rubocop:enable Metrics/MethodLength
 
   def update_custom_fields
     @pipeline_item.update!(custom_fields: params[:custom_fields])
@@ -402,7 +442,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     )
   end
 
-  # rubocop:disable Metrics/MethodLength
   def bulk_move
     conversation_ids = params[:conversation_ids] || []
     new_stage = @pipeline.pipeline_stages.find(params[:new_stage_id])
@@ -435,7 +474,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       status: :unprocessable_entity
     )
   end
-  # rubocop:enable Metrics/MethodLength
 
   # Moves a conversation to a target stage by resolving its current pipeline
   # placement server-side: same-pipeline -> move_to_stage; different pipeline ->
@@ -517,11 +555,12 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     # Get contacts that are NOT already in THIS specific pipeline
     contacts_in_current_pipeline = @pipeline.pipeline_items.where.not(contact_id: nil).select(:contact_id)
 
+    # Ordering breaks ties on id: contacts sharing a name would otherwise drift between
+    # pages, and the caller would see duplicates and gaps.
     current_contacts = Contact.non_groups
                        .includes(avatar_attachment: :blob)
                        .where.not(contacts: { id: contacts_in_current_pipeline })
-                       .order(name: :desc)
-                       .limit(50)
+                       .order(name: :desc, id: :asc)
 
     # Apply search filter if provided
     if params[:search].present?
@@ -533,15 +572,22 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       )
     end
 
-    Rails.logger.info "Current contacts: #{current_contacts.inspect}"
+    current_contacts = current_contacts.page(params[:page]).per(items_per_page)
 
-    success_response(
+    paginated_response(
       data: ContactSerializer.serialize_collection(current_contacts),
+      collection: current_contacts,
       message: 'Available contacts retrieved successfully'
     )
   end
 
   private
+
+  # The serializer only emits the owner block when the association is loaded, so the
+  # update response has to come back with it preloaded.
+  def reload_item_with_owner
+    @pipeline.pipeline_items.includes(:assigned_by).find(@pipeline_item.id)
+  end
 
   def skip_missing_target_stage
     Rails.logger.warn(
@@ -628,13 +674,15 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     )
   end
 
-  # rubocop:disable Metrics/AbcSize
   def set_pipeline_item
     # For destroy and move_to_stage actions, try to find by conversation_id first, then by pipeline_item id
     if %w[destroy move_to_stage update_conversation].include?(action_name)
-      # First try to find by conversation display_id
-      conversation = Conversation.find_by(display_id: params[:id])
-      @pipeline_item = @pipeline.pipeline_items.find_by(conversation: conversation) if conversation
+      # First try to find by conversation display_id. Only a plain number is one: a UUID
+      # such as "089edd02-..." would cast to 89 and pick another conversation's card.
+      if params[:id].to_s.match?(/\A\d+\z/)
+        conversation = Conversation.find_by(display_id: params[:id])
+        @pipeline_item = @pipeline.pipeline_items.find_by(conversation: conversation) if conversation
+      end
 
       # If not found, try by conversation id (UUID)
       if @pipeline_item.nil?
@@ -667,7 +715,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
       end
     end
   end
-  # rubocop:enable Metrics/AbcSize
 
   def pipeline_item_params
     params.require(:pipeline_item).permit(custom_fields: {})
@@ -690,7 +737,6 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
     breakdown
   end
 
-  # rubocop:disable Metrics/CyclomaticComplexity
   def calculate_average_services_per_conversation
     conversations_with_services = @pipeline_items.select { |pc| pc.custom_fields&.dig('services')&.any? }
     return 0 if conversations_with_services.empty?
@@ -701,19 +747,63 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
 
     (total_services.to_f / conversations_with_services.length).round(2)
   end
-  # rubocop:enable Metrics/CyclomaticComplexity
 
   def filter_by_stage
     @pipeline_items.where(pipeline_stage_id: params[:stage_id])
   end
 
+  # Matches the card's contact whether the card is a conversation or a lead.
   def search_conversations
-    search_term = "%#{params[:search]}%"
-    @pipeline_items.joins(conversation: :contact)
-                           .where(
-                             'contacts.name ILIKE ? OR contacts.email ILIKE ? OR conversations.id::text ILIKE ?',
-                             search_term, search_term, search_term
-                           )
+    search_term = "%#{PipelineItem.sanitize_sql_like(params[:search].to_s.strip)}%"
+    @pipeline_items.joins(CARD_CONTACT_JOIN)
+                   .where(
+                     'card_contacts.name ILIKE :term OR card_contacts.email ILIKE :term ' \
+                     'OR card_contacts.phone_number ILIKE :term OR card_conversations.display_id::text ILIKE :term ' \
+                     'OR card_conversations.id::text ILIKE :term',
+                     term: search_term
+                   )
+  end
+
+  # Filters on the card's conversation; lead cards have none, so they drop out, as they
+  # did when the board filtered in the browser.
+  def filter_by_conversation
+    return if params.values_at(:assignee_id, :conversation_status, :priority, :label).all?(&:blank?)
+
+    conversations = Conversation.all
+    conversations = conversations.where(assignee_id: params[:assignee_id]) if params[:assignee_id].present?
+    { conversation_status: 'status', priority: 'priority' }.each do |param, column|
+      next if params[param].blank?
+
+      conversations = conversations.where(column => enum_values(params[param], Conversation.defined_enums[column]))
+    end
+    conversations = with_label(conversations, params[:label]) if params[:label].present?
+
+    @pipeline_items = @pipeline_items.where(conversation_id: conversations.select(:id))
+  end
+
+  def enum_values(param, mapping)
+    param.to_s.split(',').map(&:strip) & mapping.keys
+  end
+
+  # cached_label_list holds label titles, or label ids on rows written before titles
+  # were normalized; match either.
+  def with_label(conversations, title)
+    tags = [title.to_s.downcase] + Label.where('LOWER(title) = ?', title.to_s.downcase).pluck(:id)
+    conversations.where(<<~SQL.squish, tags: tags)
+      EXISTS (
+        SELECT 1 FROM unnest(string_to_array(conversations.cached_label_list, ',')) AS tag
+        WHERE LOWER(btrim(tag)) IN (:tags)
+      )
+    SQL
+  end
+
+  def items_per_page
+    per_page = params[:per_page].to_i
+    per_page.positive? ? [per_page, MAX_PER_PAGE].min : DEFAULT_PER_PAGE
+  end
+
+  def card_view?
+    params[:view] == 'card'
   end
 
   def stage_statistics
@@ -772,6 +862,7 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
 
     @pipeline_items = filter_by_stage if params[:stage_id].present?
     @pipeline_items = search_conversations if params[:search].present?
+    filter_by_conversation
   end
 
   def temporal_range(period)
@@ -794,7 +885,7 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
 
   def apply_sorting
     sort_by = params[:sort_by] || 'created_at'
-    sort_order = params[:sort_order] || 'desc'
+    sort_order = params[:sort_order].to_s.casecmp?('asc') ? 'asc' : 'desc'
 
     @pipeline_items = case sort_by
                       when 'created_at'
@@ -804,10 +895,12 @@ class Api::V1::PipelineItemsController < Api::V1::BaseController
                       when 'stage_name'
                         @pipeline_items.joins(:pipeline_stage).order("pipeline_stages.name #{sort_order}")
                       when 'contact_name'
-                        @pipeline_items.joins(conversation: :contact).order("contacts.name #{sort_order}")
+                        @pipeline_items.joins(CARD_CONTACT_JOIN).order(Arel.sql("card_contacts.name #{sort_order}"))
                       else
                         @pipeline_items.order(created_at: :desc)
                       end
+    # Tie-break so rows sharing a sort value never repeat or vanish across pages.
+    @pipeline_items = @pipeline_items.order(:id)
   end
 
   def ensure_authorized_user

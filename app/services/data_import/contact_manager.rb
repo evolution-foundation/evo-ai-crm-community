@@ -50,7 +50,7 @@ class DataImport::ContactManager
     raw = params[:telefone] || params[:phone_number]
     return unless raw
 
-    Contact.find_by(phone_number: format_phone_number(raw))
+    Contact.from_phone_number(format_phone_number(raw))
   end
 
   def find_contact_by_tax_id(params)

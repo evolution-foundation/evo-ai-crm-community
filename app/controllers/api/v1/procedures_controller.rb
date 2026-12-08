@@ -4,15 +4,15 @@ class Api::V1::ProceduresController < Api::V1::BaseController
   skip_before_action :authenticate_request!, only: [:public_show]
 
   require_permissions({
-    index: 'procedures.read',
-    show: 'procedures.read',
-    create: 'procedures.create',
-    update: 'procedures.update',
-    destroy: 'procedures.delete',
-    publish: 'procedures.publish',
-    archive: 'procedures.update',
-    send_to_conversation: 'procedures.send_to_customer'
-  })
+                        index: 'procedures.read',
+                        show: 'procedures.read',
+                        create: 'procedures.create',
+                        update: 'procedures.update',
+                        destroy: 'procedures.delete',
+                        publish: 'procedures.publish',
+                        archive: 'procedures.update',
+                        send_to_conversation: 'procedures.send_to_customer'
+                      })
 
   before_action :fetch_procedure, only: [:show, :update, :destroy, :publish, :archive, :send_to_conversation]
 
@@ -20,7 +20,7 @@ class Api::V1::ProceduresController < Api::V1::BaseController
   MAX_INLINE_IMAGE_BYTES = 10.megabytes
   # SVG fica de fora: servido pelo proprio dominio, pode carregar script (XSS).
   INLINE_IMAGE_TYPES = %w[image/png image/jpeg image/gif image/webp].freeze
-  UUID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i.freeze
+  UUID_REGEX = /\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i
   ARRAY_PAYLOAD_FIELDS = %w[tags content_blocks visibility targets].freeze
   HASH_PAYLOAD_FIELDS = %w[metadata].freeze
   BLOCK_TYPES = %w[heading paragraph checklist image video file link button].freeze

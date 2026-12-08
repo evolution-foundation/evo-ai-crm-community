@@ -1,5 +1,6 @@
 class Api::V1::PipelinesController < Api::V1::BaseController
   include Api::V1::ResourceLimitsHelper
+  include ConversationListLookups
 
   require_permissions({
     index: 'pipelines.read',
@@ -56,15 +57,23 @@ class Api::V1::PipelinesController < Api::V1::BaseController
     )
   end
 
+  # include_items=false answers with the stages and their counters only; the board then
+  # pages each stage through pipeline_items. The default keeps every active card inline
+  # for clients that still read stages[].items.
   def show
+    conversation_ids = include_items? ? @pipeline.pipeline_items.filter_map(&:conversation_id) : []
+
     success_response(
       data: PipelineSerializer.serialize(
         @pipeline,
         include_stages: true,
-        include_items: true,
+        include_items: include_items?,
         include_tasks_info: true,
         include_services_info: true,
-        include_labels: true
+        include_labels: true,
+        stage_summaries: @pipeline.stage_summaries,
+        unread_counts: unread_counts_map(conversation_ids),
+        last_non_activity_messages: last_non_activity_messages_map(conversation_ids)
       ),
       message: 'Pipeline retrieved successfully'
     )
@@ -222,10 +231,12 @@ class Api::V1::PipelinesController < Api::V1::BaseController
   end
 
   def by_contact
-    serialized_pipelines = fetch_pipelines_by_item_filter(
-      filter_condition: { contact_id: @contact.id },
-      item_filter: ->(item) { item.contact_id == @contact.id }
-    )
+    # A card is keyed by contact (a lead) or by conversation, and promoting a lead clears
+    # contact_id, so both keys have to match.
+    contact_items = PipelineItem.where(contact_id: @contact.id)
+                                .or(PipelineItem.where(conversation_id: @contact.conversations.select(:id)))
+
+    serialized_pipelines = fetch_pipelines_by_item_filter(contact_items)
 
     success_response(
       data: serialized_pipelines,
@@ -241,10 +252,7 @@ class Api::V1::PipelinesController < Api::V1::BaseController
   end
 
   def by_conversation
-    serialized_pipelines = fetch_pipelines_by_item_filter(
-      filter_condition: { conversation_id: @conversation.id },
-      item_filter: ->(item) { item.conversation_id == @conversation.id }
-    )
+    serialized_pipelines = fetch_pipelines_by_item_filter(PipelineItem.where(conversation_id: @conversation.id))
 
     success_response(
       data: serialized_pipelines,
@@ -269,36 +277,29 @@ class Api::V1::PipelinesController < Api::V1::BaseController
     authorize Pipeline.find(params[:id])
   end
 
+  # The latest message and unread count of each card come from batched lookups, so no
+  # message is preloaded here.
+  ITEM_INCLUDES = [
+    :pipeline_stage,
+    :stage_movements,
+    :assigned_by,
+    { contact: { avatar_attachment: :blob } },
+    { conversation: [:assignee, :team, { inbox: :channel }, { contact: { avatar_attachment: :blob } }] }
+  ].freeze
+
   def fetch_pipeline
-    @pipeline = Pipeline.all
-                          .includes(
-                            :created_by,
-                            :pipeline_teams,
-                            pipeline_stages: [],
-                            pipeline_items: [
-                              :pipeline_stage,
-                              :contact,
-                              :tasks,
-                              conversation: [
-                                :contact,
-                                :assignee,
-                                :team,
-                                :inbox,
-                                messages: [:attachments, :sender]
-                              ]
-                            ]
-                          )
-                          .preload(
-                            pipeline_items: {
-                              conversation: :messages
-                            }
-                          )
-                          .find(params[:id])
+    scope = Pipeline.includes(:created_by, :pipeline_teams, pipeline_stages: [])
+    scope = scope.includes(pipeline_items: ITEM_INCLUDES) if action_name == 'show' && include_items?
+    @pipeline = scope.find(params[:id])
+  end
+
+  def include_items?
+    ActiveModel::Type::Boolean.new.cast(params.fetch(:include_items, true))
   end
 
   # dependents only needs the pipeline row to key the crm_forms lookup, so it skips the
-  # heavy item/conversation/message eager-load that fetch_pipeline does for show-style
-  # actions — loading that whole graph to answer a confirmation dialog is wasted work.
+  # eager-load that fetch_pipeline does for show-style actions — loading that graph to
+  # answer a confirmation dialog is wasted work.
   def fetch_pipeline_lean
     @pipeline = Pipeline.find(params[:id])
   end
@@ -516,49 +517,44 @@ class Api::V1::PipelinesController < Api::V1::BaseController
     end
   end
 
-  def fetch_pipelines_by_item_filter(filter_condition:, item_filter:)
-    # Buscar todos os pipelines que têm items que correspondem ao filtro
-    pipeline_ids_with_items = PipelineItem
-                                .where(filter_condition)
-                                .distinct
-                                .pluck(:pipeline_id)
-
-    # Carregar pipelines com eager loading otimizado incluindo stages e items.
-    # EVO-2222: escopar por visibilidade — o menu de pipelines na conversa/contato só
-    # mostra pipelines que o usuário pode ver (público/próprio/default/time). Antes
-    # retornava todos, independente da visibilidade.
+  # Only the cards matching item_scope are instantiated; the stage counters still read one
+  # row per card of each pipeline (Pipeline#stage_summaries). Pipelines are scoped by
+  # visibility: the contact/conversation menu lists only those the user can see.
+  def fetch_pipelines_by_item_filter(item_scope)
     pipelines = policy_scope(Pipeline)
-                         .where(id: pipeline_ids_with_items)
-                         .includes(
-                           :pipeline_teams,
-                           pipeline_stages: [],
-                           pipeline_items: [
-                             :pipeline_stage,
-                             conversation: [
-                               :contact,
-                               :assignee,
-                               :inbox,
-                             ]
-                           ]
-                         )
-                         .order(:name)
+                .where(id: item_scope.select(:pipeline_id))
+                .includes(:pipeline_teams, pipeline_stages: [])
+                .order(:name)
+                .to_a
+    # Taken before the cards are narrowed to the matching ones, so the stage counters
+    # cover the whole pipeline.
+    stage_summaries = pipelines.to_h { |pipeline| [pipeline.id, pipeline.stage_summaries] }
+    items = attach_matching_items(pipelines, item_scope)
 
-    # Filtrar items de cada pipeline e preparar para serialização
-    pipelines.each do |pipeline|
-      # Filtrar items que correspondem ao filtro para este pipeline
-      filtered_items = pipeline.pipeline_items.select(&item_filter)
+    conversation_ids = items.filter_map(&:conversation_id).uniq
+    unread_counts = unread_counts_map(conversation_ids)
+    last_messages = last_non_activity_messages_map(conversation_ids)
 
-      # Substituir temporariamente os items filtrados
-      pipeline.association(:pipeline_items).target = filtered_items
+    pipelines.map do |pipeline|
+      PipelineSerializer.serialize(
+        pipeline,
+        include_stages: true,
+        include_items: true,
+        include_tasks_info: true,
+        include_services_info: true,
+        stage_summaries: stage_summaries[pipeline.id],
+        unread_counts: unread_counts,
+        last_non_activity_messages: last_messages
+      )
     end
+  end
 
-    # Serializar collection com stages e items incluídos
-    PipelineSerializer.serialize_collection(
-      pipelines,
-      include_stages: true,
-      include_items: true,
-      include_tasks_info: true,
-      include_services_info: true
-    )
+  def attach_matching_items(pipelines, item_scope)
+    items = item_scope.where(pipeline_id: pipelines.map(&:id)).includes(ITEM_INCLUDES).to_a
+    items_by_pipeline = items.group_by(&:pipeline_id)
+    pipelines.each do |pipeline|
+      pipeline.association(:pipeline_items).target = items_by_pipeline.fetch(pipeline.id, [])
+    end
+    items
   end
 end

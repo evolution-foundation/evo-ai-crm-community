@@ -86,7 +86,7 @@ module Dashboard
     def build_ai_vs_human
       outgoing_messages = scoped_messages.reorder(nil).outgoing.where(private: false)
       ai_messages = outgoing_messages.where(sender_type: 'AgentBot')
-      human_messages = outgoing_messages.where(sender_type: 'User')
+      human_messages = outgoing_messages.human_outgoing
       ai_count = ai_messages.count
       human_count = human_messages.count
       total_known = ai_count + human_count
@@ -94,9 +94,7 @@ module Dashboard
       ai_conversations = ai_messages.select(:conversation_id).distinct.count
       human_conversations = human_messages.select(:conversation_id).distinct.count
 
-      first_response_events = scoped_reporting_events.where(name: 'first_response')
-      human_first_response = median_response_seconds(first_response_events.where.not(user_id: nil))
-      ai_first_response = median_response_seconds(first_response_events.where(user_id: nil))
+      ai_first_response, human_first_response = first_response_averages
 
       {
         ai_messages_count: ai_count,
@@ -108,6 +106,22 @@ module Dashboard
         avg_first_response_time_ai_seconds: ai_first_response,
         avg_first_response_time_human_seconds: human_first_response
       }
+    end
+
+    # A reply typed on the phone in an unassigned conversation leaves user_id null; it is
+    # still a human reply, so it must not land in the AI average. The reclassification is by
+    # conversation, not by the message behind the event: a bot-answered conversation that later
+    # got a phone reply counts as human here.
+    # Fork Kaiabi: median (median_response_seconds) instead of average, so a few outliers do not
+    # skew the figure.
+    def first_response_averages
+      events = scoped_reporting_events.where(name: 'first_response')
+      device_conversations = scoped_messages.reorder(nil).sent_from_device.select(:conversation_id)
+      unattributed = events.where(user_id: nil)
+      by_device = unattributed.where(conversation_id: device_conversations)
+
+      [median_response_seconds(unattributed.where.not(conversation_id: device_conversations)),
+       median_response_seconds(events.where.not(user_id: nil).or(by_device))]
     end
 
     def build_csat
@@ -163,9 +177,7 @@ module Dashboard
                        .pluck(:inbox_id, Arel.sql('COUNT(DISTINCT messages.conversation_id)'))
                        .to_h
 
-      if channel_counts.empty?
-        channel_counts = scoped_active_conversations.group(:inbox_id).count
-      end
+      channel_counts = scoped_active_conversations.group(:inbox_id).count if channel_counts.empty?
 
       total_conversations = channel_counts.values.sum
       value_by_inbox_id = pipeline_value_by_inbox

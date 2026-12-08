@@ -29,7 +29,7 @@ namespace :conversas do
     puts "==> Total de mensagens encontradas: #{total}"
 
     if total.zero?
-      puts "Nenhuma mensagem encontrada para o período informado."
+      puts 'Nenhuma mensagem encontrada para o período informado.'
       next
     end
 
@@ -57,14 +57,14 @@ namespace :conversas do
 
     stopwords = %w[
       a e o os as de da do das dos em no na nos nas por para com sem sobre
-      um uma uns umas que se me te nos lhe lhes eu tu ele ela nos eles elas
+      um uma uns umas que se me te lhe lhes eu tu ele ela eles elas
       voce voces vc vcs pra pro este esta estes estas isso aquilo meu minha
-      meus minhas seu sua seus suas nosso nossa nossos nossas que foi era seria
-      ser ter estar ter havendo bom dia boa tarde noite ola ola oi olaa oii
-      obrigado obrigada favor porfavor gostaria gostaria de poder pode podem
-      tem como quero preciso gostaria ajuda atender atendimento obrigado
+      meus minhas seu sua seus suas nosso nossa nossos nossas foi era seria
+      ser ter estar havendo bom dia boa tarde noite ola oi olaa oii
+      obrigado obrigada favor porfavor gostaria poder pode podem
+      tem como quero preciso ajuda atender atendimento
       sim nao mais muito pouco apenas ja ainda assim tao bem tudo nada
-      aqui ai la quando onde como porque pq pq que quanto quantos
+      aqui ai la quando onde porque pq quanto quantos
     ].to_set
 
     puts "\n========================================================"
@@ -72,7 +72,7 @@ namespace :conversas do
     puts "========================================================\n"
 
     # 1. Análise de etiquetas registradas
-    puts "--- TOP ETIQUETAS UTILIZADAS NOS ATENDIMENTOS ---"
+    puts '--- TOP ETIQUETAS UTILIZADAS NOS ATENDIMENTOS ---'
     conversas_com_labels = Conversation.where('created_at >= ?', data_limite)
                                        .where("cached_label_list IS NOT NULL AND cached_label_list != ''")
                                        .pluck(:cached_label_list)
@@ -89,7 +89,7 @@ namespace :conversas do
         puts format('%2d. %-30s (%d atendimentos)', idx + 1, lbl, count)
       end
     else
-      puts "Nenhuma etiqueta registrada nas conversas do período."
+      puts 'Nenhuma etiqueta registrada nas conversas do período.'
     end
 
     # 2. Análise textual das falas dos clientes
@@ -101,7 +101,7 @@ namespace :conversas do
 
     puts "Total de mensagens analisadas: #{textos.size}"
     if textos.empty?
-      puts "Nenhuma mensagem encontrada."
+      puts 'Nenhuma mensagem encontrada.'
       next
     end
 

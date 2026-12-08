@@ -228,11 +228,11 @@ class Whatsapp::IncomingMessageBaseService
     @contact = @conversation.contact if @conversation.try(:contact).present? && @conversation.contact_id != @contact&.id
 
     attrs = (@conversation.additional_attributes || {}).dup
-    if attrs['last_inbox_id'] != @inbox.id
-      attrs['last_inbox_id'] = @inbox.id
-      attrs['last_inbox_name'] = @inbox.name
-      @conversation.update_column(:additional_attributes, attrs)
-    end
+    return unless attrs['last_inbox_id'] != @inbox.id
+
+    attrs['last_inbox_id'] = @inbox.id
+    attrs['last_inbox_name'] = @inbox.name
+    @conversation.update_column(:additional_attributes, attrs)
   end
 
   def attach_files
@@ -308,6 +308,19 @@ class Whatsapp::IncomingMessageBaseService
     message.save!
     Rails.logger.info "WhatsApp revoke: marked message #{message.id} (source_id #{source_id}) as revoked_by_contact"
     true
+  end
+
+  # whatsmeow serializes the enum as an integer; older payloads/specs carry the name.
+  REVOKE_PROTOCOL_TYPES = [0, '0', 'REVOKE'].freeze
+
+  # An edit (MESSAGE_EDIT) also carries the original key, so only a revoke may mark it.
+  # A missing type with a key counts as a revoke: protobufjs (Baileys) drops the
+  # zero-valued enum, which is REVOKE.
+  def revoke_protocol?(protocol_message)
+    type = protocol_message[:type]
+    return revoked_message_source_id(protocol_message).present? if type.nil?
+
+    type.in?(REVOKE_PROTOCOL_TYPES)
   end
 
   def revoked_message_source_id(protocol_message)
