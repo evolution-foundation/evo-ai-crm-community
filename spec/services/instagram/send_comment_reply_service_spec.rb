@@ -7,6 +7,8 @@ RSpec.describe Instagram::SendCommentReplyService do
   let(:conversation) { Conversation.order(:created_at).last }
 
   let(:channel) do
+    # Saving the channel subscribes its webhook fields on the Graph API.
+    stub_request(:post, %r{graph\.instagram\.com/.+/subscribed_apps}).to_return(status: 200, body: '{"success":true}')
     ch = Channel::Instagram.new(instagram_id: ig_id, access_token: 'token', expires_at: 30.days.from_now)
     ch.save!(validate: false)
     ch
