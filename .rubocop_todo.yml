@@ -1550,6 +1550,7 @@ Metrics/ParameterLists:
     - 'app/serializers/pipeline_item_serializer.rb'
     - 'app/serializers/pipeline_serializer.rb'
     - 'app/services/agent_bots/message_creator.rb'
+    - 'app/services/bot_runtime/delegation_service.rb'
     - 'app/services/whatsapp/providers/notificame_service.rb'
     - 'app/services/whatsapp/providers/zapi_service.rb'
     - 'lib/evolution_hub/client.rb'
